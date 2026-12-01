@@ -25,7 +25,7 @@ Antes de reiniciar, o instalador confere os hashes do pacote, guarda um backup e
 ## Como instalar (do seu PC Windows)
 
 1. Atualize a pasta do repositório no PC (`git pull`).
-2. Clique com o botão direito em `deploy/teleprompter/deploy.ps1` e escolha **Executar com o PowerShell**.
+2. Dê dois cliques em `deploy/teleprompter/INSTALAR.bat`. Ele roda o `deploy.ps1` liberado só para essa execução e deixa a janela aberta no final, mesmo se der erro.
 3. Digite a senha root quando o SSH pedir (duas vezes).
 4. O final esperado é `TELEPROMPTER_DEPLOY=OK`.
 
