@@ -892,3 +892,102 @@
 .tp-review .tp-hint {
   margin: 0;
 }
+
+/* Send to Forge Max */
+.tp-forge {
+  padding: 12px;
+  border: 1px solid var(--tp-border);
+  border-radius: 8px;
+  background: var(--tp-panel-2);
+}
+
+.tp-forge.done {
+  border-color: rgba(57, 240, 121, 0.5);
+}
+
+.tp-forge.error {
+  border-color: rgba(255, 122, 122, 0.5);
+}
+
+.tp-forge-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--tp-green);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tp-green);
+  font-weight: 700;
+}
+
+.tp-forge-send:hover {
+  background: rgba(57, 240, 121, 0.1);
+}
+
+.tp-forge-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tp-forge-progress-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  font-size: 14px;
+}
+
+.tp-forge-progress-row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tp-forge-progress-row .ok {
+  color: var(--tp-green);
+  font-weight: 700;
+}
+
+.tp-forge-progress-row .err {
+  color: #ff7a7a;
+}
+
+.tp-forge-progress-row > button:not(.tp-forge-send) {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--tp-border);
+  border-radius: 6px;
+  background: var(--tp-panel);
+}
+
+.tp-forge-progress-row .tp-forge-send {
+  width: auto;
+}
+
+.tp-forge-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.tp-forge-bar span {
+  display: block;
+  height: 100%;
+  background: var(--tp-green);
+  transition: width 0.2s ease;
+}
+
+.tp-spin {
+  animation: tp-spin 1s linear infinite;
+}
+
+@keyframes tp-spin {
+  to { transform: rotate(360deg); }
+}

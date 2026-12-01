@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlignCenter,
   AlignLeft,
+  ArrowRight,
+  Loader2,
+  Scissors,
   Camera,
   Download,
   Eye,
@@ -36,6 +40,7 @@ import {
   pickMimeType,
   recordingFileName,
 } from '../recording.mjs';
+import { uploadForgeMaxVideo } from '../../forge-max/services/forgeMaxApi.js';
 import '../teleprompter.css';
 
 const SCRIPTS_KEY = 'hf_teleprompter_scripts_v1';
@@ -122,7 +127,8 @@ function getSpeechRecognition() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
 
-export default function Teleprompter() {
+export default function Teleprompter({ canSendToForgeMax = false }) {
+  const navigate = useNavigate();
   const [scripts, setScripts] = useState(() => {
     const stored = readJson(SCRIPTS_KEY, null);
     return Array.isArray(stored) && stored.length ? stored : [{ ...newScript(SAMPLE_TEXT), title: 'Meu primeiro roteiro' }];
@@ -143,6 +149,9 @@ export default function Teleprompter() {
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [take, setTake] = useState(null);
+  const [forgeUpload, setForgeUpload] = useState({ status: 'idle', progress: 0, videoId: '', error: '' });
+  const forgeUploadRef = useRef(null);
+  const forgeCancelledRef = useRef(false);
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -387,11 +396,20 @@ export default function Teleprompter() {
   };
 
   // ---------- Recording ----------
+  const cancelForgeUpload = useCallback(() => {
+    const upload = forgeUploadRef.current;
+    forgeUploadRef.current = null;
+    forgeCancelledRef.current = true;
+    if (upload) upload.abort(true).catch(() => {});
+    setForgeUpload({ status: 'idle', progress: 0, videoId: '', error: '' });
+  }, []);
+
   const discardTake = useCallback(() => {
+    cancelForgeUpload();
     if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
     takeRef.current = null;
     setTake(null);
-  }, []);
+  }, [cancelForgeUpload]);
 
   const startRecording = () => {
     const stream = streamRef.current;
@@ -423,6 +441,7 @@ export default function Teleprompter() {
       if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
       takeRef.current = next;
       setTake(next);
+      setForgeUpload({ status: 'idle', progress: 0, videoId: '', error: '' });
     };
     recorderRef.current = recorder;
     recordStartRef.current = performance.now();
@@ -488,11 +507,43 @@ export default function Teleprompter() {
     }
   };
 
+  const sendToForgeMax = async () => {
+    if (!take || forgeUpload.status === 'uploading') return;
+    const file = new File([take.blob], take.name, { type: take.type });
+    setForgeUpload({ status: 'uploading', progress: 0, videoId: '', error: '' });
+    forgeCancelledRef.current = false;
+    try {
+      const uploaded = await uploadForgeMaxVideo(file, {
+        onUploadReady: (upload) => { forgeUploadRef.current = upload; },
+        onProgress: (sent, total) => {
+          const progress = total ? Math.min(100, Math.round((sent / total) * 100)) : 0;
+          setForgeUpload((current) => (current.status === 'uploading' ? { ...current, progress } : current));
+        },
+      });
+      forgeUploadRef.current = null;
+      if (forgeCancelledRef.current) return;
+      markTakeSaved();
+      setForgeUpload({ status: 'done', progress: 100, videoId: uploaded?.id || '', error: '' });
+    } catch (error) {
+      forgeUploadRef.current = null;
+      if (forgeCancelledRef.current) return; // cancelled by the user
+      setForgeUpload({ status: 'error', progress: 0, videoId: '', error: error?.message || 'Falha ao enviar para o Forge Max.' });
+    }
+  };
+
+  const openInForgeMax = () => {
+    const videoId = forgeUpload.videoId;
+    closeStage();
+    discardTake();
+    navigate(videoId ? `/forge-max?video=${encodeURIComponent(videoId)}` : '/forge-max');
+  };
+
   const confirmDiscard = () => (
     !takeRef.current || takeRef.current.saved || window.confirm('Este vídeo ainda não foi salvo. Descartar mesmo assim?')
   );
 
   const recordAgain = () => {
+    if (forgeUpload.status === 'uploading' && !window.confirm('O envio para o Forge Max ainda não terminou. Cancelar o envio?')) return;
     if (!confirmDiscard()) return;
     discardTake();
     positionRef.current = 0;
@@ -501,6 +552,7 @@ export default function Teleprompter() {
   };
 
   const closeTake = () => {
+    if (forgeUpload.status === 'uploading' && !window.confirm('O envio para o Forge Max ainda não terminou. Cancelar o envio?')) return;
     if (!confirmDiscard()) return;
     discardTake();
   };
@@ -560,6 +612,7 @@ export default function Teleprompter() {
     }
     streamRef.current?.getTracks().forEach((track) => track.stop());
     if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
+    forgeUploadRef.current?.abort().catch(() => {});
   }, [stopListening]);
 
   // Warn before leaving the page with an unsaved recording.
@@ -985,6 +1038,36 @@ export default function Teleprompter() {
               <span>{fileExtension(take.type).toUpperCase()}</span>
               {take.saved && <span className="ok">Salvo</span>}
             </div>
+            {canSendToForgeMax && (
+              <div className={`tp-forge ${forgeUpload.status}`}>
+                {forgeUpload.status === 'idle' && (
+                  <button type="button" className="tp-forge-send" onClick={sendToForgeMax}>
+                    <Scissors size={18} /> Enviar para o Forge Max
+                  </button>
+                )}
+                {forgeUpload.status === 'uploading' && (
+                  <div className="tp-forge-progress">
+                    <div className="tp-forge-progress-row">
+                      <span><Loader2 size={16} className="tp-spin" /> Enviando para o Forge Max… {forgeUpload.progress}%</span>
+                      <button type="button" onClick={cancelForgeUpload}>Cancelar</button>
+                    </div>
+                    <div className="tp-forge-bar"><span style={{ width: `${forgeUpload.progress}%` }} /></div>
+                  </div>
+                )}
+                {forgeUpload.status === 'done' && (
+                  <div className="tp-forge-progress-row">
+                    <span className="ok">Vídeo enviado para o Forge Max.</span>
+                    <button type="button" className="tp-forge-send" onClick={openInForgeMax}>Abrir no Forge Max <ArrowRight size={16} /></button>
+                  </div>
+                )}
+                {forgeUpload.status === 'error' && (
+                  <div className="tp-forge-progress-row">
+                    <span className="err">{forgeUpload.error}</span>
+                    <button type="button" onClick={sendToForgeMax}>Tentar de novo</button>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="tp-review-actions">
               <button type="button" className="primary" onClick={downloadTake}><Download size={18} /> Baixar vídeo</button>
               {canShareTake && (

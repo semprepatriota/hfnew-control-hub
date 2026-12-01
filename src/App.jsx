@@ -492,7 +492,7 @@ function AppShell() {
           <Route path="/conexoes" element={<ModuleGate allowed={canUseModule('connections')} label="Conexões"><Conexoes currentUser={authStatus} /></ModuleGate>} />
           <Route path="/intel" element={<ModuleGate allowed={canUseModule('intelligence')} label="YouTube Radar"><Intel /></ModuleGate>} />
           <Route path="/baixar-em-massa" element={<ModuleGate allowed={canUseModule('bulk_download')} label="Baixar em Massa"><BulkDownload /></ModuleGate>} />
-          <Route path="/teleprompter" element={<Teleprompter />} />
+          <Route path="/teleprompter" element={<Teleprompter canSendToForgeMax={canUseModule('forge_max')} />} />
           <Route path="/top-10" element={<ModuleGate allowed={canUseModule('top10')} label="TOP 10"><Top10 /></ModuleGate>} />
           <Route path="/forge" element={<ModuleGate allowed={canUseModule('forge_7030')} label="Ranking Multimídia"><RankingStudio key={authStatus.workspaceId} production workspaceId={authStatus.workspaceId} /></ModuleGate>} />
           <Route path="/the-forge" element={<ModuleGate allowed={canUseModule('forge_5050')} label="The Forge 50/50"><TheForge5050 /></ModuleGate>} />
