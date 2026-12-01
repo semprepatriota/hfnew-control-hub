@@ -636,3 +636,259 @@
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   }
 }
+
+/* Camera settings */
+.tp-camera-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tp-border);
+}
+
+.tp-check-strong {
+  color: var(--tp-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.tp-select {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--tp-muted);
+}
+
+.tp-select select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--tp-border);
+  border-radius: 6px;
+  background: var(--tp-panel-2);
+  color: var(--tp-text);
+  font: inherit;
+}
+
+.tp-camera-settings .tp-hint {
+  margin: 0;
+}
+
+/* Camera on the stage */
+.tp-camera {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.tp-camera.selfie {
+  transform: scaleX(-1);
+}
+
+.tp-camera.hidden {
+  opacity: 0;
+}
+
+.tp-camera-dim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0.35) 100%);
+  pointer-events: none;
+}
+
+.tp-stage.over-camera .tp-stage-text {
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+.tp-camera-bar {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tp-camera-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 46px;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.85);
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.3s ease;
+}
+
+.tp-camera-bar button.active {
+  color: #ffb547;
+}
+
+.tp-stage:not(.show-controls) .tp-camera-bar button {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tp-rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(200, 20, 30, 0.9);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-rec-badge.muted {
+  background: rgba(20, 20, 20, 0.85);
+  font-weight: 600;
+}
+
+.tp-rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  animation: tp-blink 1s steps(2, start) infinite;
+}
+
+@keyframes tp-blink {
+  to { visibility: hidden; }
+}
+
+.tp-controls .tp-record {
+  width: 52px;
+  height: 52px;
+  border: 3px solid #fff;
+}
+
+.tp-controls .tp-record:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.tp-controls .tp-record:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tp-record-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ff3b3b;
+}
+
+.tp-controls .tp-record.recording {
+  color: #ff3b3b;
+  border-color: #ff3b3b;
+}
+
+/* Review dialog */
+.tp-review {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.82);
+}
+
+.tp-review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(100%, 720px);
+  max-height: calc(100dvh - 32px);
+  padding: 16px;
+  border: 1px solid var(--tp-border);
+  border-radius: 10px;
+  background: var(--tp-panel);
+  overflow-y: auto;
+}
+
+.tp-review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 17px;
+}
+
+.tp-review-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--tp-border);
+  border-radius: 50%;
+  background: var(--tp-panel-2);
+}
+
+.tp-review-video {
+  width: 100%;
+  max-height: 60dvh;
+  border-radius: 8px;
+  background: #000;
+}
+
+.tp-review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--tp-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-review-meta .ok {
+  color: var(--tp-green);
+  font-weight: 700;
+}
+
+.tp-review-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.tp-review-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid var(--tp-border);
+  border-radius: 8px;
+  background: var(--tp-panel-2);
+  font-weight: 700;
+}
+
+.tp-review-actions button.primary {
+  border-color: var(--tp-green);
+  background: var(--tp-green);
+  color: #05200f;
+}
+
+.tp-review-actions button.danger:hover {
+  border-color: #ff7a7a;
+  color: #ff7a7a;
+}
+
+.tp-review .tp-hint {
+  margin: 0;
+}
