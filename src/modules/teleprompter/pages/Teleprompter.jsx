@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlignCenter,
   AlignLeft,
+  Camera,
+  Download,
+  Eye,
+  EyeOff,
   FileUp,
   FlipHorizontal,
   Gauge,
@@ -11,13 +15,27 @@ import {
   Pause,
   Play,
   Plus,
+  RefreshCcw,
   RotateCcw,
   ScrollText,
+  Share2,
+  Square,
+  SwitchCamera,
   Trash2,
   Type,
   X,
 } from 'lucide-react';
 import { advanceCursor, spokenWords, tokenizeScript } from '../voiceMatch.mjs';
+import {
+  baseMimeType,
+  cameraConstraints,
+  cameraErrorMessage,
+  fileExtension,
+  formatBytes,
+  formatClock,
+  pickMimeType,
+  recordingFileName,
+} from '../recording.mjs';
 import '../teleprompter.css';
 
 const SCRIPTS_KEY = 'hf_teleprompter_scripts_v1';
@@ -72,7 +90,22 @@ function defaultSettings() {
     countdown: true,
     mode: 'auto',
     lang: 'pt-BR',
+    camera: false,
+    cameraAspect: '9:16',
+    cameraSource: 'facing:user',
+    showCamera: true,
   };
+}
+
+function cameraSupported() {
+  return typeof window !== 'undefined'
+    && Boolean(navigator.mediaDevices?.getUserMedia)
+    && typeof window.MediaRecorder === 'function';
+}
+
+function sourceToOptions(source) {
+  const [kind, value] = String(source || 'facing:user').split(/:(.*)/s);
+  return kind === 'device' ? { deviceId: value } : { facing: value || 'user' };
 }
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -103,7 +136,20 @@ export default function Teleprompter() {
   const [cursor, setCursor] = useState(0);
   const [voiceError, setVoiceError] = useState('');
   const [progress, setProgress] = useState(0);
+  const [cameraStream, setCameraStream] = useState(null);
+  const [cameraBusy, setCameraBusy] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const [cameraDevices, setCameraDevices] = useState([]);
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [take, setTake] = useState(null);
 
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const recorderRef = useRef(null);
+  const chunksRef = useRef([]);
+  const recordStartRef = useRef(0);
+  const takeRef = useRef(null);
   const scrollerRef = useRef(null);
   const textRef = useRef(null);
   const stageRef = useRef(null);
@@ -271,6 +317,194 @@ export default function Teleprompter() {
     if (playing) pokeControls();
   }, [playing, pokeControls]);
 
+  // ---------- Camera ----------
+  const refreshCameraDevices = useCallback(async () => {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      // Labels only appear after the user has allowed the camera once.
+      setCameraDevices(devices.filter((device) => device.kind === 'videoinput' && device.label));
+    } catch {
+      setCameraDevices([]);
+    }
+  }, []);
+
+  const closeCamera = useCallback(() => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    setCameraStream(null);
+  }, []);
+
+  const openCamera = useCallback(async (source = settingsRef.current.cameraSource) => {
+    if (!cameraSupported()) {
+      setCameraError('Este navegador não consegue gravar vídeo. Use o Chrome, o Edge ou o Safari atualizados.');
+      return;
+    }
+    closeCamera();
+    setCameraBusy(true);
+    setCameraError('');
+    const options = { aspect: settingsRef.current.cameraAspect, ...sourceToOptions(source) };
+    try {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(cameraConstraints(options));
+      } catch (error) {
+        // A camera chosen earlier may be gone: fall back to the front camera.
+        if (!options.deviceId || (error?.name !== 'OverconstrainedError' && error?.name !== 'NotFoundError')) throw error;
+        stream = await navigator.mediaDevices.getUserMedia(cameraConstraints({ aspect: options.aspect, facing: 'user' }));
+      }
+      streamRef.current = stream;
+      setCameraStream(stream);
+      refreshCameraDevices();
+    } catch (error) {
+      setCameraError(cameraErrorMessage(error));
+    } finally {
+      setCameraBusy(false);
+    }
+  }, [closeCamera, refreshCameraDevices]);
+
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.srcObject = cameraStream;
+  }, [cameraStream, stageOpen]);
+
+  useEffect(() => {
+    if (cameraSupported()) refreshCameraDevices();
+  }, [refreshCameraDevices]);
+
+  const switchCamera = () => {
+    if (recording) return;
+    const current = settingsRef.current.cameraSource;
+    let next;
+    if (cameraDevices.length > 1) {
+      const activeId = streamRef.current?.getVideoTracks()[0]?.getSettings?.().deviceId;
+      const index = cameraDevices.findIndex((device) => device.deviceId === activeId);
+      next = `device:${cameraDevices[(index + 1) % cameraDevices.length].deviceId}`;
+    } else {
+      next = current === 'facing:environment' ? 'facing:user' : 'facing:environment';
+    }
+    updateSettings({ cameraSource: next });
+    openCamera(next);
+    pokeControls();
+  };
+
+  // ---------- Recording ----------
+  const discardTake = useCallback(() => {
+    if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
+    takeRef.current = null;
+    setTake(null);
+  }, []);
+
+  const startRecording = () => {
+    const stream = streamRef.current;
+    if (!stream || recorderRef.current) return;
+    const mimeType = pickMimeType((type) => window.MediaRecorder.isTypeSupported(type));
+    let recorder;
+    try {
+      recorder = new window.MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 8_000_000 } : undefined);
+    } catch {
+      setCameraError('Este navegador não conseguiu iniciar a gravação.');
+      return;
+    }
+    chunksRef.current = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) chunksRef.current.push(event.data);
+    };
+    recorder.onstop = () => {
+      const type = baseMimeType(recorder.mimeType || mimeType);
+      const blob = new Blob(chunksRef.current, { type });
+      chunksRef.current = [];
+      recorderRef.current = null;
+      if (!blob.size) {
+        setCameraError('A gravação ficou vazia. Tente de novo.');
+        return;
+      }
+      const duration = (performance.now() - recordStartRef.current) / 1000;
+      const name = recordingFileName(active?.title, new Date(), fileExtension(type));
+      const next = { blob, url: URL.createObjectURL(blob), type, name, size: blob.size, duration, saved: false };
+      if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
+      takeRef.current = next;
+      setTake(next);
+    };
+    recorderRef.current = recorder;
+    recordStartRef.current = performance.now();
+    setRecordSeconds(0);
+    recorder.start(1000);
+    setRecording(true);
+    // Recording starts first, so the countdown becomes a natural lead-in.
+    positionRef.current = 0;
+    setCursor(0);
+    if (!playingRef.current) play();
+  };
+
+  const stopRecording = useCallback(() => {
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      try { recorder.stop(); } catch { /* already stopped */ }
+    }
+    setRecording(false);
+    pause();
+  }, [pause]);
+
+  const toggleRecording = () => {
+    if (recording) stopRecording();
+    else if (streamRef.current) startRecording();
+  };
+  const toggleRecordingRef = useRef(toggleRecording);
+  toggleRecordingRef.current = toggleRecording;
+
+  useEffect(() => {
+    if (!recording) return undefined;
+    const timer = window.setInterval(() => {
+      setRecordSeconds((performance.now() - recordStartRef.current) / 1000);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [recording]);
+
+  const markTakeSaved = () => {
+    if (takeRef.current) takeRef.current.saved = true;
+    setTake((current) => (current ? { ...current, saved: true } : current));
+  };
+
+  const downloadTake = () => {
+    if (!take) return;
+    const link = document.createElement('a');
+    link.href = take.url;
+    link.download = take.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    markTakeSaved();
+  };
+
+  const takeFile = take ? new File([take.blob], take.name, { type: take.type }) : null;
+  const canShareTake = Boolean(takeFile && navigator.canShare?.({ files: [takeFile] }));
+
+  const shareTake = async () => {
+    if (!takeFile) return;
+    try {
+      await navigator.share({ files: [takeFile], title: active?.title || 'Gravação' });
+      markTakeSaved();
+    } catch {
+      // The user closed the share sheet.
+    }
+  };
+
+  const confirmDiscard = () => (
+    !takeRef.current || takeRef.current.saved || window.confirm('Este vídeo ainda não foi salvo. Descartar mesmo assim?')
+  );
+
+  const recordAgain = () => {
+    if (!confirmDiscard()) return;
+    discardTake();
+    positionRef.current = 0;
+    setCursor(0);
+    setControlsVisible(true);
+  };
+
+  const closeTake = () => {
+    if (!confirmDiscard()) return;
+    discardTake();
+  };
+
   // ---------- Stage open / close ----------
   const requestWakeLock = useCallback(async () => {
     try {
@@ -288,19 +522,23 @@ export default function Teleprompter() {
     setProgress(0);
     setVoiceError('');
     setControlsVisible(true);
+    setCameraError('');
     setStageOpen(true);
     requestWakeLock();
     const element = document.documentElement;
     if (element.requestFullscreen) element.requestFullscreen().catch(() => {});
+    if (settingsRef.current.camera) openCamera();
   };
 
   const closeStage = useCallback(() => {
+    if (recorderRef.current) stopRecording();
     pause();
+    closeCamera();
     setStageOpen(false);
     try { wakeLockRef.current?.release(); } catch { /* ignore */ }
     wakeLockRef.current = null;
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-  }, [pause]);
+  }, [pause, stopRecording, closeCamera]);
 
   useEffect(() => {
     if (!stageOpen) return undefined;
@@ -315,7 +553,25 @@ export default function Teleprompter() {
     stopListening();
     window.clearTimeout(hideTimerRef.current);
     try { wakeLockRef.current?.release(); } catch { /* ignore */ }
+    const recorder = recorderRef.current;
+    if (recorder) {
+      recorder.onstop = null;
+      try { recorder.stop(); } catch { /* ignore */ }
+    }
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
   }, [stopListening]);
+
+  // Warn before leaving the page with an unsaved recording.
+  useEffect(() => {
+    if (!recording && !(take && !take.saved)) return undefined;
+    const onBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [recording, take]);
 
   // ---------- Scrolling loop ----------
   useEffect(() => {
@@ -410,7 +666,11 @@ export default function Teleprompter() {
         Escape: closeStage,
         m: () => updateSettings({ mirror: !settingsRef.current.mirror }),
         M: () => updateSettings({ mirror: !settingsRef.current.mirror }),
+        r: () => toggleRecordingRef.current?.(),
+        R: () => toggleRecordingRef.current?.(),
       };
+      // The review window has its own buttons; keep keys from acting behind it.
+      if (takeRef.current) return;
       const handler = handlers[event.key];
       if (!handler) return;
       event.preventDefault();
@@ -421,7 +681,7 @@ export default function Teleprompter() {
   }, [stageOpen, togglePlay, changeSpeed, changeFont, jump, restart, closeStage]);
 
   const handleStageClick = (event) => {
-    if (event.target.closest('.tp-controls, .tp-close')) return;
+    if (event.target.closest('.tp-controls, .tp-close, .tp-camera-bar')) return;
     const wordIndex = event.target.dataset?.i;
     if (voiceMode && wordIndex !== undefined) {
       setCursor(Number(wordIndex) + 1);
@@ -551,11 +811,52 @@ export default function Teleprompter() {
             Contagem regressiva de 3 segundos
           </label>
 
+          <div className="tp-camera-settings">
+            <label className="tp-check tp-check-strong">
+              <input
+                type="checkbox"
+                checked={settings.camera}
+                disabled={!cameraSupported()}
+                onChange={(event) => updateSettings({ camera: event.target.checked })}
+              />
+              <Camera size={16} /> Gravar com a câmera
+            </label>
+            {!cameraSupported() && (
+              <p className="tp-hint warn">Este navegador não grava vídeo. Use o Chrome, o Edge ou o Safari atualizados.</p>
+            )}
+            {settings.camera && cameraSupported() && (
+              <>
+                <div className="tp-mode">
+                  <button type="button" className={settings.cameraAspect === '9:16' ? 'active' : ''} onClick={() => updateSettings({ cameraAspect: '9:16' })}>
+                    Vertical 9:16
+                  </button>
+                  <button type="button" className={settings.cameraAspect === '16:9' ? 'active' : ''} onClick={() => updateSettings({ cameraAspect: '16:9' })}>
+                    Horizontal 16:9
+                  </button>
+                </div>
+                <label className="tp-select">
+                  <span>Câmera</span>
+                  <select value={settings.cameraSource} onChange={(event) => updateSettings({ cameraSource: event.target.value })}>
+                    <option value="facing:user">Frontal (selfie)</option>
+                    <option value="facing:environment">Traseira</option>
+                    {cameraDevices.map((device) => (
+                      <option key={device.deviceId} value={`device:${device.deviceId}`}>{device.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <p className="tp-hint">
+                  O vídeo é gravado só no seu aparelho; o texto não aparece na gravação. Na tela de leitura, toque no botão vermelho para gravar.
+                  {settings.mode === 'voice' ? ' Em alguns celulares Android, gravar e seguir a voz ao mesmo tempo pode falhar; se acontecer, use a rolagem automática.' : ''}
+                </p>
+              </>
+            )}
+          </div>
+
           <button type="button" className="tp-start" onClick={openStage} disabled={!wordCount}>
-            <Play size={18} /> Iniciar teleprompter
+            {settings.camera ? <Camera size={18} /> : <Play size={18} />} {settings.camera ? 'Abrir câmera e teleprompter' : 'Iniciar teleprompter'}
           </button>
           <p className="tp-hint keys">
-            Teclado ou controle: Espaço inicia/pausa · ↑↓ velocidade · ←→ voltar/avançar · +/− letra · M espelha · Esc sai
+            Teclado ou controle: Espaço inicia/pausa · ↑↓ velocidade · ←→ voltar/avançar · +/− letra · M espelha{settings.camera ? ' · R grava' : ''} · Esc sai
           </p>
         </aside>
       </div>
@@ -567,11 +868,23 @@ export default function Teleprompter() {
       {stageOpen && (
         <div
           ref={stageRef}
-          className={`tp-stage ${controlsVisible ? 'show-controls' : ''}`}
+          className={`tp-stage ${controlsVisible ? 'show-controls' : ''} ${settings.camera && settings.showCamera && cameraStream ? 'over-camera' : ''}`}
           style={stageStyle}
           onClick={handleStageClick}
           onMouseMove={pokeControls}
         >
+          {settings.camera && (
+            <>
+              <video
+                ref={videoRef}
+                className={`tp-camera ${sourceToOptions(settings.cameraSource).facing === 'user' ? 'selfie' : ''} ${settings.showCamera ? '' : 'hidden'}`}
+                autoPlay
+                muted
+                playsInline
+              />
+              {settings.showCamera && cameraStream && <div className="tp-camera-dim" aria-hidden="true" />}
+            </>
+          )}
           <div className="tp-progress"><span style={{ width: `${progress * 100}%` }} /></div>
           <div ref={scrollerRef} className="tp-stage-scroll" onScroll={handleScroll}>
             <div
@@ -594,7 +907,33 @@ export default function Teleprompter() {
 
           {countdown > 0 && <div className="tp-countdown">{countdown}</div>}
 
-          {voiceError && <div className="tp-voice-error">{voiceError}</div>}
+          {(voiceError || cameraError) && <div className="tp-voice-error">{cameraError || voiceError}</div>}
+
+          {settings.camera && (
+            <div className="tp-camera-bar">
+              {recording && (
+                <span className="tp-rec-badge"><span className="tp-rec-dot" /> REC {formatClock(recordSeconds)}</span>
+              )}
+              {cameraBusy && <span className="tp-rec-badge muted">Abrindo câmera…</span>}
+              {!cameraBusy && !cameraStream && !recording && (
+                <button type="button" className="tp-camera-retry" onClick={() => openCamera()}><RefreshCcw size={16} /> Abrir câmera</button>
+              )}
+              {cameraStream && !recording && (
+                <button type="button" onClick={switchCamera} title="Trocar câmera" aria-label="Trocar câmera"><SwitchCamera size={20} /></button>
+              )}
+              {cameraStream && (
+                <button
+                  type="button"
+                  className={settings.showCamera ? '' : 'active'}
+                  onClick={() => { updateSettings({ showCamera: !settings.showCamera }); pokeControls(); }}
+                  title={settings.showCamera ? 'Esconder imagem da câmera (continua gravando)' : 'Mostrar imagem da câmera'}
+                  aria-label={settings.showCamera ? 'Esconder imagem da câmera' : 'Mostrar imagem da câmera'}
+                >
+                  {settings.showCamera ? <Eye size={20} /> : <EyeOff size={20} />}
+                </button>
+              )}
+            </div>
+          )}
 
           <button type="button" className="tp-close" onClick={closeStage} aria-label="Sair do teleprompter"><X size={22} /></button>
 
@@ -614,7 +953,49 @@ export default function Teleprompter() {
             </button>
             <button type="button" onClick={() => changeFont(-4)} title="Letra menor"><Type size={15} /><Minus size={12} /></button>
             <button type="button" onClick={() => changeFont(4)} title="Letra maior"><Type size={20} /><Plus size={12} /></button>
-            <button type="button" className={settings.mirror ? 'active' : ''} onClick={() => updateSettings({ mirror: !settings.mirror })} title="Espelhar"><FlipHorizontal size={20} /></button>
+            {settings.camera ? (
+              <button
+                type="button"
+                className={`tp-record ${recording ? 'recording' : ''}`}
+                onClick={toggleRecording}
+                disabled={!cameraStream && !recording}
+                title={recording ? 'Parar gravação' : 'Gravar'}
+                aria-label={recording ? 'Parar gravação' : 'Gravar'}
+              >
+                {recording ? <Square size={18} fill="currentColor" /> : <span className="tp-record-dot" />}
+              </button>
+            ) : (
+              <button type="button" className={settings.mirror ? 'active' : ''} onClick={() => updateSettings({ mirror: !settings.mirror })} title="Espelhar"><FlipHorizontal size={20} /></button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {take && (
+        <div className="tp-review" role="dialog" aria-modal="true" aria-label="Revisar gravação">
+          <div className="tp-review-card">
+            <div className="tp-review-head">
+              <strong>Gravação pronta</strong>
+              <button type="button" className="tp-review-close" onClick={closeTake} aria-label="Fechar"><X size={20} /></button>
+            </div>
+            <video className="tp-review-video" src={take.url} controls playsInline />
+            <div className="tp-review-meta">
+              <span>{formatClock(take.duration)}</span>
+              <span>{formatBytes(take.size)}</span>
+              <span>{fileExtension(take.type).toUpperCase()}</span>
+              {take.saved && <span className="ok">Salvo</span>}
+            </div>
+            <div className="tp-review-actions">
+              <button type="button" className="primary" onClick={downloadTake}><Download size={18} /> Baixar vídeo</button>
+              {canShareTake && (
+                <button type="button" onClick={shareTake}><Share2 size={18} /> Salvar ou compartilhar</button>
+              )}
+              <button type="button" onClick={recordAgain}><RotateCcw size={18} /> Gravar de novo</button>
+              <button type="button" className="danger" onClick={closeTake}><Trash2 size={18} /> Descartar</button>
+            </div>
+            {fileExtension(take.type) === 'webm' && (
+              <p className="tp-hint">Este navegador grava em WebM. YouTube e o HUB aceitam; para Instagram ou TikTok, pode ser preciso converter para MP4.</p>
+            )}
           </div>
         </div>
       )}
