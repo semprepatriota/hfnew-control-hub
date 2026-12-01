@@ -29,7 +29,7 @@ Antes de reiniciar, o instalador confere os hashes do pacote, guarda um backup e
 3. Digite a senha root quando o SSH pedir (duas vezes).
 4. O final esperado é `TELEPROMPTER_DEPLOY=OK`.
 
-Precisa de Python 3 no PC, só para montar o pacote.
+Não precisa instalar nada: o Windows 10/11 já traz `tar`, `ssh` e `scp`.
 
 ## Depois de instalar: permissão por plano
 
