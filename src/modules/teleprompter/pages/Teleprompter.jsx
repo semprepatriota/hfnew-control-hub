@@ -24,6 +24,8 @@ import {
   ScrollText,
   Share2,
   Square,
+  Star,
+  Film,
   SwitchCamera,
   Trash2,
   Type,
@@ -41,6 +43,20 @@ import {
   recordingFileName,
 } from '../recording.mjs';
 import { uploadForgeMaxVideo } from '../../forge-max/services/forgeMaxApi.js';
+import {
+  deleteTake,
+  deleteTakesForScript,
+  listTakes,
+  loadTake,
+  newTakeId,
+  nextTakeNumber,
+  requestPersistentStorage,
+  saveTake,
+  sortTakes,
+  storageEstimate,
+  takeMetadata,
+  updateTakeMeta,
+} from '../takeStore.mjs';
 import '../teleprompter.css';
 
 const SCRIPTS_KEY = 'hf_teleprompter_scripts_v1';
@@ -149,6 +165,9 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [take, setTake] = useState(null);
+  const [takes, setTakes] = useState([]);
+  const [takesBlocked, setTakesBlocked] = useState(false);
+  const [storageInfo, setStorageInfo] = useState(null);
   const [forgeUpload, setForgeUpload] = useState({ status: 'idle', progress: 0, videoId: '', error: '' });
   const forgeUploadRef = useRef(null);
   const forgeCancelledRef = useRef(false);
@@ -159,6 +178,7 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
   const chunksRef = useRef([]);
   const recordStartRef = useRef(0);
   const takeRef = useRef(null);
+  const takesRef = useRef([]);
   const scrollerRef = useRef(null);
   const textRef = useRef(null);
   const stageRef = useRef(null);
@@ -180,6 +200,7 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
   const voiceMode = settings.mode === 'voice' && voiceSupported;
 
   settingsRef.current = settings;
+  takesRef.current = takes;
   playingRef.current = playing;
   cursorRef.current = cursor;
   parsedRef.current = parsed;
@@ -187,6 +208,20 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
   useEffect(() => writeJson(SCRIPTS_KEY, scripts), [scripts]);
   useEffect(() => writeJson(ACTIVE_KEY, active?.id || null), [active?.id]);
   useEffect(() => writeJson(SETTINGS_KEY, settings), [settings]);
+
+  const refreshStorageInfo = useCallback(() => {
+    storageEstimate().then(setStorageInfo);
+  }, []);
+
+  useEffect(() => {
+    if (!active?.id) return undefined;
+    let cancelled = false;
+    listTakes(active.id)
+      .then((items) => { if (!cancelled) { setTakes(sortTakes(items)); setTakesBlocked(false); } })
+      .catch(() => { if (!cancelled) { setTakes([]); setTakesBlocked(true); } });
+    refreshStorageInfo();
+    return () => { cancelled = true; };
+  }, [active?.id, refreshStorageInfo]);
 
   const updateSettings = (patch) => setSettings((current) => ({ ...current, ...patch }));
 
@@ -204,7 +239,8 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
 
   const removeScript = (id) => {
     const target = scripts.find((script) => script.id === id);
-    if (!target || !window.confirm(`Excluir o roteiro "${target.title}"?`)) return;
+    if (!target || !window.confirm(`Excluir o roteiro "${target.title}" e as gravações dele guardadas neste aparelho?`)) return;
+    deleteTakesForScript(id).catch(() => {}).finally(refreshStorageInfo);
     setScripts((current) => {
       const next = current.filter((script) => script.id !== id);
       return next.length ? next : [newScript('')];
@@ -404,12 +440,47 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
     setForgeUpload({ status: 'idle', progress: 0, videoId: '', error: '' });
   }, []);
 
+  // Closes the review window. A take kept on the device stays in the list.
   const discardTake = useCallback(() => {
     cancelForgeUpload();
     if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
     takeRef.current = null;
     setTake(null);
   }, [cancelForgeUpload]);
+
+  const patchTakeMeta = (id, patch) => {
+    setTakes((current) => sortTakes(current.map((item) => (item.id === id ? { ...item, ...patch } : item))));
+    if (takeRef.current?.id === id) {
+      Object.assign(takeRef.current, patch);
+      setTake((current) => (current?.id === id ? { ...current, ...patch } : current));
+    }
+    updateTakeMeta(id, patch).catch(() => {});
+  };
+
+  const toggleStar = (item) => patchTakeMeta(item.id, { starred: !item.starred });
+
+  const openStoredTake = async (item) => {
+    try {
+      const record = await loadTake(item.id);
+      if (!record?.blob) throw new Error('missing');
+      if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
+      const next = { ...record, url: URL.createObjectURL(record.blob), stored: true };
+      takeRef.current = next;
+      setTake(next);
+      setForgeUpload({ status: 'idle', progress: 0, videoId: '', error: '' });
+    } catch {
+      window.alert('Não foi possível abrir esta gravação. Ela pode ter sido apagada pelo navegador.');
+      setTakes((current) => current.filter((entry) => entry.id !== item.id));
+    }
+  };
+
+  const removeStoredTake = async (item) => {
+    if (!window.confirm(`Apagar a tomada ${item.number} deste aparelho?`)) return;
+    try { await deleteTake(item.id); } catch { /* already gone */ }
+    setTakes((current) => current.filter((entry) => entry.id !== item.id));
+    if (takeRef.current?.id === item.id) discardTake();
+    refreshStorageInfo();
+  };
 
   const startRecording = () => {
     const stream = streamRef.current;
@@ -437,11 +508,40 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
       }
       const duration = (performance.now() - recordStartRef.current) / 1000;
       const name = recordingFileName(active?.title, new Date(), fileExtension(type));
-      const next = { blob, url: URL.createObjectURL(blob), type, name, size: blob.size, duration, saved: false };
+      const next = {
+        id: newTakeId(),
+        scriptId: active?.id || '',
+        scriptTitle: active?.title || '',
+        number: nextTakeNumber(takesRef.current),
+        createdAt: Date.now(),
+        starred: false,
+        blob,
+        url: URL.createObjectURL(blob),
+        type,
+        name,
+        size: blob.size,
+        duration,
+        saved: false,
+        stored: false,
+      };
       if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
       takeRef.current = next;
       setTake(next);
       setForgeUpload({ status: 'idle', progress: 0, videoId: '', error: '' });
+      // Keep every take on the device so nothing is lost if the page closes.
+      const { url: _url, stored: _stored, ...record } = next;
+      saveTake(record)
+        .then(() => {
+          if (takeRef.current?.id === next.id) {
+            takeRef.current.stored = true;
+            setTake((current) => (current?.id === next.id ? { ...current, stored: true } : current));
+          }
+          setTakes((current) => sortTakes([takeMetadata(record), ...current]));
+          setTakesBlocked(false);
+          requestPersistentStorage();
+          refreshStorageInfo();
+        })
+        .catch(() => setTakesBlocked(true));
     };
     recorderRef.current = recorder;
     recordStartRef.current = performance.now();
@@ -479,8 +579,13 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
   }, [recording]);
 
   const markTakeSaved = () => {
-    if (takeRef.current) takeRef.current.saved = true;
-    setTake((current) => (current ? { ...current, saved: true } : current));
+    const current = takeRef.current;
+    if (!current) return;
+    if (current.stored) patchTakeMeta(current.id, { saved: true });
+    else {
+      current.saved = true;
+      setTake((value) => (value ? { ...value, saved: true } : value));
+    }
   };
 
   const downloadTake = () => {
@@ -539,7 +644,10 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
   };
 
   const confirmDiscard = () => (
-    !takeRef.current || takeRef.current.saved || window.confirm('Este vídeo ainda não foi salvo. Descartar mesmo assim?')
+    !takeRef.current
+    || takeRef.current.saved
+    || takeRef.current.stored
+    || window.confirm('Este vídeo não foi guardado neste aparelho nem baixado. Descartar mesmo assim?')
   );
 
   const recordAgain = () => {
@@ -617,7 +725,7 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
 
   // Warn before leaving the page with an unsaved recording.
   useEffect(() => {
-    if (!recording && !(take && !take.saved)) return undefined;
+    if (!recording && !(take && !take.saved && !take.stored)) return undefined;
     const onBeforeUnload = (event) => {
       event.preventDefault();
       event.returnValue = '';
@@ -805,6 +913,41 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
             <span>{wordCount} palavras</span>
             <span>≈ {formatDuration(estimatedSeconds)} de leitura</span>
             <span>Salvo neste navegador</span>
+          </div>
+
+          <div className="tp-takes">
+            <div className="tp-takes-head">
+              <strong><Film size={16} /> Gravações deste roteiro {takes.length > 0 && <small>({takes.length})</small>}</strong>
+              {storageInfo?.quota > 0 && (
+                <small>{formatBytes(storageInfo.usage)} usados de {formatBytes(storageInfo.quota)} neste aparelho</small>
+              )}
+            </div>
+            {takesBlocked && (
+              <p className="tp-hint warn">Este navegador não deixa guardar gravações (modo anônimo?). Baixe cada vídeo ao terminar.</p>
+            )}
+            {!takesBlocked && takes.length === 0 && (
+              <p className="tp-hint">Nenhuma gravação ainda. Ative “Gravar com a câmera” nos ajustes: cada tomada fica guardada aqui.</p>
+            )}
+            {takes.length > 0 && (
+              <ul>
+                {takes.map((item) => (
+                  <li key={item.id} className={item.starred ? 'starred' : ''}>
+                    <button type="button" className={`tp-star ${item.starred ? 'on' : ''}`} onClick={() => toggleStar(item)} aria-label={item.starred ? 'Desmarcar melhor tomada' : 'Marcar como melhor tomada'}>
+                      <Star size={16} fill={item.starred ? 'currentColor' : 'none'} />
+                    </button>
+                    <button type="button" className="tp-take-open" onClick={() => openStoredTake(item)}>
+                      <strong>Tomada {item.number}</strong>
+                      <small>
+                        {formatClock(item.duration)} · {formatBytes(item.size)} · {new Date(item.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        {item.saved ? ' · baixada/enviada' : ''}
+                      </small>
+                    </button>
+                    <button type="button" className="tp-take-icon" onClick={() => openStoredTake(item)} aria-label={`Assistir tomada ${item.number}`}><Play size={16} /></button>
+                    <button type="button" className="tp-take-icon danger" onClick={() => removeStoredTake(item)} aria-label={`Apagar tomada ${item.number}`}><Trash2 size={16} /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </section>
 
@@ -1028,15 +1171,30 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
         <div className="tp-review" role="dialog" aria-modal="true" aria-label="Revisar gravação">
           <div className="tp-review-card">
             <div className="tp-review-head">
-              <strong>Gravação pronta</strong>
-              <button type="button" className="tp-review-close" onClick={closeTake} aria-label="Fechar"><X size={20} /></button>
+              <strong>{take.number ? `Tomada ${take.number}` : 'Gravação pronta'}</strong>
+              <div className="tp-review-head-actions">
+                {take.stored && (
+                  <button
+                    type="button"
+                    className={`tp-star ${take.starred ? 'on' : ''}`}
+                    onClick={() => toggleStar(take)}
+                    title={take.starred ? 'Desmarcar como melhor tomada' : 'Marcar como melhor tomada'}
+                    aria-label={take.starred ? 'Desmarcar como melhor tomada' : 'Marcar como melhor tomada'}
+                  >
+                    <Star size={18} fill={take.starred ? 'currentColor' : 'none'} />
+                  </button>
+                )}
+                <button type="button" className="tp-review-close" onClick={closeTake} aria-label="Fechar"><X size={20} /></button>
+              </div>
             </div>
             <video className="tp-review-video" src={take.url} controls playsInline />
             <div className="tp-review-meta">
               <span>{formatClock(take.duration)}</span>
               <span>{formatBytes(take.size)}</span>
               <span>{fileExtension(take.type).toUpperCase()}</span>
-              {take.saved && <span className="ok">Salvo</span>}
+              {take.stored && <span className="ok">Guardada neste aparelho</span>}
+              {take.saved && <span className="ok">Baixada/enviada</span>}
+              {!take.stored && takesBlocked && <span className="warn">Não foi possível guardar no aparelho: baixe para não perder</span>}
             </div>
             {canSendToForgeMax && (
               <div className={`tp-forge ${forgeUpload.status}`}>
@@ -1073,8 +1231,12 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
               {canShareTake && (
                 <button type="button" onClick={shareTake}><Share2 size={18} /> Salvar ou compartilhar</button>
               )}
-              <button type="button" onClick={recordAgain}><RotateCcw size={18} /> Gravar de novo</button>
-              <button type="button" className="danger" onClick={closeTake}><Trash2 size={18} /> Descartar</button>
+              {stageOpen && (
+                <button type="button" onClick={recordAgain}><RotateCcw size={18} /> Gravar outra tomada</button>
+              )}
+              <button type="button" className="danger" onClick={() => (take.stored ? removeStoredTake(take) : closeTake())}>
+                <Trash2 size={18} /> {take.stored ? 'Apagar tomada' : 'Descartar'}
+              </button>
             </div>
             {fileExtension(take.type) === 'webm' && (
               <p className="tp-hint">Este navegador grava em WebM. YouTube e o HUB aceitam; para Instagram ou TikTok, pode ser preciso converter para MP4.</p>

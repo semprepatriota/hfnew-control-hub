@@ -991,3 +991,127 @@
 @keyframes tp-spin {
   to { transform: rotate(360deg); }
 }
+
+/* Takes */
+.tp-takes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tp-border);
+}
+
+.tp-takes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.tp-takes-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+}
+
+.tp-takes-head small,
+.tp-takes-head strong small {
+  color: var(--tp-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tp-takes .tp-hint {
+  margin: 0;
+}
+
+.tp-takes ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.tp-takes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--tp-border);
+  border-radius: 8px;
+  background: var(--tp-panel-2);
+}
+
+.tp-takes li.starred {
+  border-color: rgba(255, 196, 0, 0.55);
+}
+
+.tp-take-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.tp-take-open strong {
+  font-size: 14px;
+}
+
+.tp-take-open small {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--tp-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-take-icon,
+.tp-star {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--tp-border);
+  border-radius: 6px;
+  background: var(--tp-panel);
+  color: var(--tp-muted);
+}
+
+.tp-take-icon:hover {
+  color: var(--tp-green);
+  border-color: var(--tp-green);
+}
+
+.tp-take-icon.danger:hover {
+  color: #ff7a7a;
+  border-color: #ff7a7a;
+}
+
+.tp-star.on {
+  color: #ffc400;
+  border-color: rgba(255, 196, 0, 0.55);
+}
+
+.tp-review-head-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.tp-review-meta .warn {
+  color: #ffb547;
+  font-weight: 700;
+}
