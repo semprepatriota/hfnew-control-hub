@@ -1115,3 +1115,115 @@
   color: #ffb547;
   font-weight: 700;
 }
+
+/* ChatGPT */
+.tp-ai-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tp-ai-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid #8b7bff;
+  border-radius: 8px;
+  background: rgba(139, 123, 255, 0.14);
+  color: #cfc8ff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tp-ai-button.ghost {
+  border-color: var(--tp-border);
+  background: var(--tp-panel-2);
+  color: var(--tp-text);
+}
+
+.tp-ai-button:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.tp-ai-hint {
+  color: var(--tp-muted);
+  font-size: 12px;
+}
+
+.tp-ai-card {
+  width: min(100%, 620px);
+}
+
+.tp-ai-card .tp-review-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tp-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--tp-muted);
+  font-size: 13px;
+}
+
+.tp-field textarea,
+.tp-field input,
+.tp-field select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--tp-border);
+  border-radius: 6px;
+  background: var(--tp-panel-2);
+  color: var(--tp-text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.tp-field textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.tp-field textarea:focus,
+.tp-field input:focus,
+.tp-field select:focus {
+  outline: none;
+  border-color: #8b7bff;
+}
+
+.tp-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tp-sync.synced {
+  color: var(--tp-green);
+}
+
+.tp-sync.error {
+  color: var(--tp-orange);
+}
+
+@media (max-width: 767px) {
+  .tp-ai-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tp-ai-button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

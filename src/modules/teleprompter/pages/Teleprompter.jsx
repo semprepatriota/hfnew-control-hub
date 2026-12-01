@@ -7,6 +7,11 @@ import {
   Loader2,
   Scissors,
   Camera,
+  Cloud,
+  CloudOff,
+  Sparkles,
+  Undo2,
+  Wand2,
   Download,
   Eye,
   EyeOff,
@@ -43,6 +48,8 @@ import {
   recordingFileName,
 } from '../recording.mjs';
 import { uploadForgeMaxVideo } from '../../forge-max/services/forgeMaxApi.js';
+import { applyServerScripts, outgoingScripts, sameScripts, toTombstone } from '../scriptSync.mjs';
+import { generateTeleprompterScript, getTeleprompterBackend, syncTeleprompterScripts } from '../teleprompterApi.js';
 import {
   deleteTake,
   deleteTakesForScript,
@@ -61,6 +68,27 @@ import '../teleprompter.css';
 
 const SCRIPTS_KEY = 'hf_teleprompter_scripts_v1';
 const ACTIVE_KEY = 'hf_teleprompter_active_v1';
+const TOMBSTONES_KEY = 'hf_teleprompter_deleted_v1';
+const SYNC_DELAY_MS = 2500;
+
+const AI_FORMATS = [
+  ['livre', 'Livre'],
+  ['gancho_cta', 'Gancho + chamada para ação'],
+  ['top10', 'TOP 10'],
+  ['top5', 'TOP 5'],
+  ['noticia', 'Notícia'],
+  ['tutorial', 'Tutorial passo a passo'],
+  ['storytelling', 'História (storytelling)'],
+];
+const AI_TONES = [
+  ['animado', 'Animado'],
+  ['serio', 'Sério'],
+  ['engracado', 'Engraçado'],
+  ['inspirador', 'Inspirador'],
+  ['didatico', 'Didático'],
+  ['polemico', 'Polêmico'],
+];
+const AI_DURATIONS = [[30, '30 s'], [60, '1 min'], [90, '1 min 30'], [180, '3 min'], [300, '5 min'], [600, '10 min']];
 const SETTINGS_KEY = 'hf_teleprompter_settings_v1';
 const WORDS_PER_MINUTE = 150;
 const MARKER_RATIO = 0.33;
@@ -147,10 +175,21 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
   const navigate = useNavigate();
   const [scripts, setScripts] = useState(() => {
     const stored = readJson(SCRIPTS_KEY, null);
-    return Array.isArray(stored) && stored.length ? stored : [{ ...newScript(SAMPLE_TEXT), title: 'Meu primeiro roteiro' }];
+    return Array.isArray(stored) && stored.length ? stored : [{ ...newScript(SAMPLE_TEXT), title: 'Meu primeiro roteiro', sample: true }];
   });
   const [activeId, setActiveId] = useState(() => readJson(ACTIVE_KEY, null));
   const [settings, setSettings] = useState(() => ({ ...defaultSettings(), ...readJson(SETTINGS_KEY, {}) }));
+  const [tombstones, setTombstones] = useState(() => {
+    const stored = readJson(TOMBSTONES_KEY, []);
+    return Array.isArray(stored) ? stored : [];
+  });
+  const [backend, setBackend] = useState({ checked: false, available: false, aiConfigured: false, reason: '' });
+  const [syncState, setSyncState] = useState('local');
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiForm, setAiForm] = useState({ mode: 'new', topic: '', format: 'gancho_cta', tone: 'animado', duration: 60, notes: '', instruction: '' });
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiUndo, setAiUndo] = useState(null);
   const [stageOpen, setStageOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [countdown, setCountdown] = useState(0);
@@ -206,6 +245,69 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
   parsedRef.current = parsed;
 
   useEffect(() => writeJson(SCRIPTS_KEY, scripts), [scripts]);
+  useEffect(() => writeJson(TOMBSTONES_KEY, tombstones), [tombstones]);
+
+  // ---------- Sync between devices (needs the teleprompter backend package) ----------
+  const scriptsRef = useRef(scripts);
+  const tombstonesRef = useRef(tombstones);
+  scriptsRef.current = scripts;
+  tombstonesRef.current = tombstones;
+  const syncBusyRef = useRef(false);
+  const syncAgainRef = useRef(false);
+
+  const syncNow = useCallback(async () => {
+    if (syncBusyRef.current) {
+      syncAgainRef.current = true;
+      return;
+    }
+    syncBusyRef.current = true;
+    setSyncState('syncing');
+    try {
+      const response = await syncTeleprompterScripts(outgoingScripts(scriptsRef.current, tombstonesRef.current));
+      const result = applyServerScripts(scriptsRef.current, tombstonesRef.current, response.scripts);
+      const nextScripts = result.scripts.length ? result.scripts : [newScript('')];
+      if (!sameScripts(nextScripts, scriptsRef.current)) setScripts(nextScripts);
+      setTombstones(result.tombstones);
+      setSyncState('synced');
+    } catch (error) {
+      if (error?.status === 403 || error?.status === 404) {
+        setBackend((current) => ({ ...current, available: false, reason: error.status === 403 ? 'forbidden' : 'not-installed' }));
+        setSyncState('local');
+      } else {
+        setSyncState('error');
+      }
+    } finally {
+      syncBusyRef.current = false;
+      if (syncAgainRef.current) {
+        syncAgainRef.current = false;
+        window.setTimeout(() => syncNow(), 0);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getTeleprompterBackend().then((result) => {
+      if (cancelled) return;
+      setBackend({ checked: true, ...result });
+      if (result.available) syncNow();
+    });
+    return () => { cancelled = true; };
+  }, [syncNow]);
+
+  useEffect(() => {
+    if (!backend.available) return undefined;
+    const timer = window.setTimeout(syncNow, SYNC_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [scripts, tombstones, backend.available, syncNow]);
+
+  useEffect(() => {
+    if (!backend.available) return undefined;
+    // Pick up edits made on another device when coming back to this tab.
+    const onVisible = () => { if (document.visibilityState === 'visible') syncNow(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [backend.available, syncNow]);
   useEffect(() => writeJson(ACTIVE_KEY, active?.id || null), [active?.id]);
   useEffect(() => writeJson(SETTINGS_KEY, settings), [settings]);
 
@@ -227,7 +329,7 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
 
   const updateActive = (patch) => {
     setScripts((current) => current.map((script) => (
-      script.id === active.id ? { ...script, ...patch, updatedAt: Date.now() } : script
+      script.id === active.id ? { ...script, ...patch, sample: false, updatedAt: Date.now() } : script
     )));
   };
 
@@ -241,6 +343,7 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
     const target = scripts.find((script) => script.id === id);
     if (!target || !window.confirm(`Excluir o roteiro "${target.title}" e as gravações dele guardadas neste aparelho?`)) return;
     deleteTakesForScript(id).catch(() => {}).finally(refreshStorageInfo);
+    setTombstones((current) => [...current.filter((item) => item.id !== id), toTombstone(target)]);
     setScripts((current) => {
       const next = current.filter((script) => script.id !== id);
       return next.length ? next : [newScript('')];
@@ -257,6 +360,74 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
     setScripts((current) => [script, ...current]);
     setActiveId(script.id);
   };
+
+  // ---------- Script writing with ChatGPT ----------
+  const openAi = (mode) => {
+    setAiError('');
+    setAiForm((current) => ({ ...current, mode }));
+    setAiOpen(true);
+  };
+
+  const runAi = async () => {
+    if (aiBusy) return;
+    const improving = aiForm.mode === 'improve';
+    if (!improving && !aiForm.topic.trim()) {
+      setAiError('Escreva o tema do vídeo.');
+      return;
+    }
+    if (improving && !active?.text.trim()) {
+      setAiError('O roteiro atual está vazio. Use “Novo roteiro com ChatGPT”.');
+      return;
+    }
+    setAiBusy(true);
+    setAiError('');
+    try {
+      const result = await generateTeleprompterScript({
+        topic: improving ? '' : aiForm.topic,
+        format: aiForm.format,
+        tone: aiForm.tone,
+        duration_seconds: Number(aiForm.duration),
+        language: settings.lang === 'en-US' || settings.lang === 'es-ES' ? settings.lang : 'pt-BR',
+        notes: aiForm.notes,
+        base_text: improving ? active.text : '',
+        instruction: improving ? aiForm.instruction : '',
+      });
+      if (improving) {
+        setAiUndo({ scriptId: active.id, text: active.text });
+        updateActive({ text: result.text });
+      } else {
+        const script = { ...newScript(result.text), title: result.title || aiForm.topic.slice(0, 80) };
+        setScripts((current) => [script, ...current]);
+        setActiveId(script.id);
+        setAiUndo(null);
+      }
+      setAiOpen(false);
+    } catch (error) {
+      setAiError(error?.message || 'Não foi possível gerar o roteiro agora.');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const undoAi = () => {
+    if (!aiUndo) return;
+    setScripts((current) => current.map((script) => (
+      script.id === aiUndo.scriptId ? { ...script, text: aiUndo.text, updatedAt: Date.now() } : script
+    )));
+    setActiveId(aiUndo.scriptId);
+    setAiUndo(null);
+  };
+
+  const aiReady = backend.available && backend.aiConfigured;
+  const aiHint = !backend.checked
+    ? 'Verificando…'
+    : !backend.available
+      ? (backend.reason === 'forbidden'
+        ? 'O Teleprompter não está liberado no plano deste workspace.'
+        : 'Disponível depois da instalação do pacote do Teleprompter no servidor.')
+      : !backend.aiConfigured
+        ? 'Configure a chave do ChatGPT no Painel de APIs.'
+        : '';
 
   // ---------- Controls visibility ----------
   const pokeControls = useCallback(() => {
@@ -896,6 +1067,18 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
         </aside>
 
         <section className="tp-panel tp-editor">
+          <div className="tp-ai-bar">
+            <button type="button" className="tp-ai-button" onClick={() => openAi('new')} disabled={!aiReady} title={aiHint || 'Escrever um roteiro novo com o ChatGPT'}>
+              <Sparkles size={16} /> Novo roteiro com ChatGPT
+            </button>
+            <button type="button" className="tp-ai-button ghost" onClick={() => openAi('improve')} disabled={!aiReady || !wordCount} title={aiHint || 'Reescrever o roteiro aberto com o ChatGPT'}>
+              <Wand2 size={16} /> Melhorar este roteiro
+            </button>
+            {aiUndo && aiUndo.scriptId === active.id && (
+              <button type="button" className="tp-ai-button ghost" onClick={undoAi}><Undo2 size={16} /> Desfazer</button>
+            )}
+            {aiHint && backend.checked && <small className="tp-ai-hint">{aiHint}</small>}
+          </div>
           <input
             className="tp-title-input"
             value={active.title}
@@ -912,7 +1095,12 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
           <div className="tp-editor-meta">
             <span>{wordCount} palavras</span>
             <span>≈ {formatDuration(estimatedSeconds)} de leitura</span>
-            <span>Salvo neste navegador</span>
+            <span className={`tp-sync ${syncState}`}>
+              {syncState === 'synced' && <><Cloud size={13} /> Sincronizado entre aparelhos</>}
+              {syncState === 'syncing' && <><Cloud size={13} /> Sincronizando…</>}
+              {syncState === 'error' && <><CloudOff size={13} /> Sem conexão: salvo neste aparelho, sincroniza depois</>}
+              {syncState === 'local' && <>Salvo neste navegador</>}
+            </span>
           </div>
 
           <div className="tp-takes">
@@ -1163,6 +1351,82 @@ export default function Teleprompter({ canSendToForgeMax = false }) {
             ) : (
               <button type="button" className={settings.mirror ? 'active' : ''} onClick={() => updateSettings({ mirror: !settings.mirror })} title="Espelhar"><FlipHorizontal size={20} /></button>
             )}
+          </div>
+        </div>
+      )}
+
+      {aiOpen && (
+        <div className="tp-review" role="dialog" aria-modal="true" aria-label="Roteiro com ChatGPT">
+          <div className="tp-review-card tp-ai-card">
+            <div className="tp-review-head">
+              <strong><Sparkles size={18} /> {aiForm.mode === 'improve' ? 'Melhorar roteiro com ChatGPT' : 'Novo roteiro com ChatGPT'}</strong>
+              <button type="button" className="tp-review-close" onClick={() => !aiBusy && setAiOpen(false)} aria-label="Fechar"><X size={20} /></button>
+            </div>
+            {aiForm.mode === 'new' ? (
+              <label className="tp-field">
+                <span>Tema do vídeo</span>
+                <textarea
+                  rows={3}
+                  value={aiForm.topic}
+                  onChange={(event) => setAiForm({ ...aiForm, topic: event.target.value })}
+                  placeholder="Ex.: 5 animes que todo mundo deveria assistir em 2026"
+                  maxLength={1500}
+                  autoFocus
+                />
+              </label>
+            ) : (
+              <label className="tp-field">
+                <span>O que melhorar? (opcional)</span>
+                <input
+                  value={aiForm.instruction}
+                  onChange={(event) => setAiForm({ ...aiForm, instruction: event.target.value })}
+                  placeholder="Ex.: mais curto, gancho mais forte, linguagem mais simples"
+                  maxLength={500}
+                  autoFocus
+                />
+              </label>
+            )}
+            <div className="tp-ai-grid">
+              <label className="tp-field">
+                <span>Formato</span>
+                <select value={aiForm.format} onChange={(event) => setAiForm({ ...aiForm, format: event.target.value })}>
+                  {AI_FORMATS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="tp-field">
+                <span>Tom</span>
+                <select value={aiForm.tone} onChange={(event) => setAiForm({ ...aiForm, tone: event.target.value })}>
+                  {AI_TONES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="tp-field">
+                <span>Duração</span>
+                <select value={aiForm.duration} onChange={(event) => setAiForm({ ...aiForm, duration: Number(event.target.value) })}>
+                  {AI_DURATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            </div>
+            <label className="tp-field">
+              <span>Observações (opcional)</span>
+              <input
+                value={aiForm.notes}
+                onChange={(event) => setAiForm({ ...aiForm, notes: event.target.value })}
+                placeholder="Ex.: falar do meu canal HF, público jovem, terminar pedindo para comentar"
+                maxLength={1500}
+              />
+            </label>
+            {aiError && <p className="tp-hint warn">{aiError}</p>}
+            <div className="tp-review-actions">
+              <button type="button" className="primary" onClick={runAi} disabled={aiBusy}>
+                {aiBusy ? <Loader2 size={18} className="tp-spin" /> : <Sparkles size={18} />}
+                {aiBusy ? 'Escrevendo…' : aiForm.mode === 'improve' ? 'Reescrever roteiro' : 'Gerar roteiro'}
+              </button>
+            </div>
+            <p className="tp-hint">
+              {aiForm.mode === 'improve'
+                ? 'O texto atual será substituído; você pode desfazer depois.'
+                : 'O roteiro novo aparece na lista para você revisar antes de gravar.'} Usa os créditos da API do ChatGPT configurada no HUB.
+            </p>
           </div>
         </div>
       )}

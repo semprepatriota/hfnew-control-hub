@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import './Sidebar.css';
 
-function Sidebar({ isOpen, setIsOpen, onLogout, currentUser, moduleAccess }) {
+function Sidebar({ isOpen, setIsOpen, onLogout, currentUser, moduleAccess, teleprompterAllowed = true }) {
   const location = useLocation();
   const handleNavigate = () => {
     if (typeof window !== 'undefined' && window.innerWidth <= 767) {
@@ -100,7 +100,7 @@ function Sidebar({ isOpen, setIsOpen, onLogout, currentUser, moduleAccess }) {
       path: '/teleprompter',
       icon: ScrollText,
       color: 'neon-green',
-      alwaysVisible: true,
+      allowed: teleprompterAllowed,
     },
     {
       id: 6,
@@ -179,7 +179,9 @@ function Sidebar({ isOpen, setIsOpen, onLogout, currentUser, moduleAccess }) {
   const isActive = (path) => location.pathname === path;
   const visibleMenuItems = menuItems.filter((item) => (
     (!item.ownerOnly || currentUser?.role === 'owner')
-    && (item.alwaysVisible || !moduleAccess || moduleAccess[item.module] === true)
+    && (typeof item.allowed === 'boolean'
+      ? item.allowed
+      : (item.alwaysVisible || !moduleAccess || moduleAccess[item.module] === true))
   ));
   const billing = currentUser?.billing;
   const footerStatus = currentUser?.role === 'owner'

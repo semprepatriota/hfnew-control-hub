@@ -7,6 +7,7 @@ import Dashboard from './components/Pages/Dashboard';
 import DashboardLogin from './components/Pages/DashboardLogin';
 import { apiUrl } from './config/api';
 import { normalizeRoutePath } from './utils/routePath';
+import { canUseTeleprompter } from './modules/teleprompter/access.mjs';
 import { clearRetiredLeadsAndAgentsData } from './utils/retiredDataCleanup';
 import './App.css';
 
@@ -447,6 +448,7 @@ function AppShell() {
     ? null
     : (billingEntitled ? (workspaceAccess?.modules || { dashboard: true }) : { dashboard: true });
   const canUseModule = (moduleKey) => !moduleAccess || moduleAccess[moduleKey] === true;
+  const teleprompterAllowed = canUseTeleprompter(moduleAccess, apiStatus);
 
   return (
     <div className="alliance-dark-app">
@@ -468,6 +470,7 @@ function AppShell() {
             billing: billingAccess,
           }}
           moduleAccess={moduleAccess}
+          teleprompterAllowed={teleprompterAllowed}
         />
       )}
 
@@ -492,7 +495,7 @@ function AppShell() {
           <Route path="/conexoes" element={<ModuleGate allowed={canUseModule('connections')} label="Conexões"><Conexoes currentUser={authStatus} /></ModuleGate>} />
           <Route path="/intel" element={<ModuleGate allowed={canUseModule('intelligence')} label="YouTube Radar"><Intel /></ModuleGate>} />
           <Route path="/baixar-em-massa" element={<ModuleGate allowed={canUseModule('bulk_download')} label="Baixar em Massa"><BulkDownload /></ModuleGate>} />
-          <Route path="/teleprompter" element={<Teleprompter canSendToForgeMax={canUseModule('forge_max')} />} />
+          <Route path="/teleprompter" element={<ModuleGate allowed={teleprompterAllowed} label="Teleprompter"><Teleprompter canSendToForgeMax={canUseModule('forge_max')} /></ModuleGate>} />
           <Route path="/top-10" element={<ModuleGate allowed={canUseModule('top10')} label="TOP 10"><Top10 /></ModuleGate>} />
           <Route path="/forge" element={<ModuleGate allowed={canUseModule('forge_7030')} label="Ranking Multimídia"><RankingStudio key={authStatus.workspaceId} production workspaceId={authStatus.workspaceId} /></ModuleGate>} />
           <Route path="/the-forge" element={<ModuleGate allowed={canUseModule('forge_5050')} label="The Forge 50/50"><TheForge5050 /></ModuleGate>} />
