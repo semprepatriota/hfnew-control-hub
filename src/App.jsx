@@ -27,6 +27,7 @@ const Top10 = lazy(() => import('./modules/top10/Top10'));
 const RankingStudio = lazy(() => import('./modules/ranking-pilot/RankingPilot'));
 const TheForge5050 = lazy(() => import('./modules/the-forge-50-50/pages/TheForge5050'));
 const ForgeEasyEditor = lazy(() => import('./modules/forge-easy-editor/pages/ForgeEasyEditor'));
+const Teleprompter = lazy(() => import('./modules/teleprompter/pages/Teleprompter'));
 const ForgeMaxExtractor = lazy(() => import('./modules/forge-max/pages/ForgeMaxExtractor'));
 const ResearchStudio = lazy(() => import('./modules/research-studio/pages/ResearchStudio'));
 const Vault = lazy(() => import('./components/Pages/Vault'));
@@ -491,6 +492,7 @@ function AppShell() {
           <Route path="/conexoes" element={<ModuleGate allowed={canUseModule('connections')} label="Conexões"><Conexoes currentUser={authStatus} /></ModuleGate>} />
           <Route path="/intel" element={<ModuleGate allowed={canUseModule('intelligence')} label="YouTube Radar"><Intel /></ModuleGate>} />
           <Route path="/baixar-em-massa" element={<ModuleGate allowed={canUseModule('bulk_download')} label="Baixar em Massa"><BulkDownload /></ModuleGate>} />
+          <Route path="/teleprompter" element={<Teleprompter />} />
           <Route path="/top-10" element={<ModuleGate allowed={canUseModule('top10')} label="TOP 10"><Top10 /></ModuleGate>} />
           <Route path="/forge" element={<ModuleGate allowed={canUseModule('forge_7030')} label="Ranking Multimídia"><RankingStudio key={authStatus.workspaceId} production workspaceId={authStatus.workspaceId} /></ModuleGate>} />
           <Route path="/the-forge" element={<ModuleGate allowed={canUseModule('forge_5050')} label="The Forge 50/50"><TheForge5050 /></ModuleGate>} />
