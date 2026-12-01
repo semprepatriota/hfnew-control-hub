@@ -13,6 +13,7 @@ import {
   DownloadCloud,
   ListOrdered,
   Search,
+  ScrollText,
   Users,
   CreditCard,
   ShieldCheck,
@@ -91,6 +92,15 @@ function Sidebar({ isOpen, setIsOpen, onLogout, currentUser, moduleAccess }) {
       path: '/baixar-em-massa',
       icon: DownloadCloud,
       color: 'neon-blue'
+    },
+    {
+      id: 'teleprompter',
+      module: 'teleprompter',
+      label: 'Teleprompter',
+      path: '/teleprompter',
+      icon: ScrollText,
+      color: 'neon-green',
+      alwaysVisible: true,
     },
     {
       id: 6,
