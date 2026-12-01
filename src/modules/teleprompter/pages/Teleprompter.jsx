@@ -1,8 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlignCenter,
   AlignLeft,
+  ArrowRight,
+  Loader2,
+  Scissors,
   Camera,
+  Cloud,
+  CloudOff,
+  Sparkles,
+  Undo2,
+  Wand2,
   Download,
   Eye,
   EyeOff,
@@ -20,6 +29,8 @@ import {
   ScrollText,
   Share2,
   Square,
+  Star,
+  Film,
   SwitchCamera,
   Trash2,
   Type,
@@ -36,10 +47,48 @@ import {
   pickMimeType,
   recordingFileName,
 } from '../recording.mjs';
+import { uploadForgeMaxVideo } from '../../forge-max/services/forgeMaxApi.js';
+import { applyServerScripts, outgoingScripts, sameScripts, toTombstone } from '../scriptSync.mjs';
+import { generateTeleprompterScript, getTeleprompterBackend, syncTeleprompterScripts } from '../teleprompterApi.js';
+import {
+  deleteTake,
+  deleteTakesForScript,
+  listTakes,
+  loadTake,
+  newTakeId,
+  nextTakeNumber,
+  requestPersistentStorage,
+  saveTake,
+  sortTakes,
+  storageEstimate,
+  takeMetadata,
+  updateTakeMeta,
+} from '../takeStore.mjs';
 import '../teleprompter.css';
 
 const SCRIPTS_KEY = 'hf_teleprompter_scripts_v1';
 const ACTIVE_KEY = 'hf_teleprompter_active_v1';
+const TOMBSTONES_KEY = 'hf_teleprompter_deleted_v1';
+const SYNC_DELAY_MS = 2500;
+
+const AI_FORMATS = [
+  ['livre', 'Livre'],
+  ['gancho_cta', 'Gancho + chamada para ação'],
+  ['top10', 'TOP 10'],
+  ['top5', 'TOP 5'],
+  ['noticia', 'Notícia'],
+  ['tutorial', 'Tutorial passo a passo'],
+  ['storytelling', 'História (storytelling)'],
+];
+const AI_TONES = [
+  ['animado', 'Animado'],
+  ['serio', 'Sério'],
+  ['engracado', 'Engraçado'],
+  ['inspirador', 'Inspirador'],
+  ['didatico', 'Didático'],
+  ['polemico', 'Polêmico'],
+];
+const AI_DURATIONS = [[30, '30 s'], [60, '1 min'], [90, '1 min 30'], [180, '3 min'], [300, '5 min'], [600, '10 min']];
 const SETTINGS_KEY = 'hf_teleprompter_settings_v1';
 const WORDS_PER_MINUTE = 150;
 const MARKER_RATIO = 0.33;
@@ -122,13 +171,25 @@ function getSpeechRecognition() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
 
-export default function Teleprompter() {
+export default function Teleprompter({ canSendToForgeMax = false }) {
+  const navigate = useNavigate();
   const [scripts, setScripts] = useState(() => {
     const stored = readJson(SCRIPTS_KEY, null);
-    return Array.isArray(stored) && stored.length ? stored : [{ ...newScript(SAMPLE_TEXT), title: 'Meu primeiro roteiro' }];
+    return Array.isArray(stored) && stored.length ? stored : [{ ...newScript(SAMPLE_TEXT), title: 'Meu primeiro roteiro', sample: true }];
   });
   const [activeId, setActiveId] = useState(() => readJson(ACTIVE_KEY, null));
   const [settings, setSettings] = useState(() => ({ ...defaultSettings(), ...readJson(SETTINGS_KEY, {}) }));
+  const [tombstones, setTombstones] = useState(() => {
+    const stored = readJson(TOMBSTONES_KEY, []);
+    return Array.isArray(stored) ? stored : [];
+  });
+  const [backend, setBackend] = useState({ checked: false, available: false, aiConfigured: false, reason: '' });
+  const [syncState, setSyncState] = useState('local');
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiForm, setAiForm] = useState({ mode: 'new', topic: '', format: 'gancho_cta', tone: 'animado', duration: 60, notes: '', instruction: '' });
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiUndo, setAiUndo] = useState(null);
   const [stageOpen, setStageOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [countdown, setCountdown] = useState(0);
@@ -143,6 +204,12 @@ export default function Teleprompter() {
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [take, setTake] = useState(null);
+  const [takes, setTakes] = useState([]);
+  const [takesBlocked, setTakesBlocked] = useState(false);
+  const [storageInfo, setStorageInfo] = useState(null);
+  const [forgeUpload, setForgeUpload] = useState({ status: 'idle', progress: 0, videoId: '', error: '' });
+  const forgeUploadRef = useRef(null);
+  const forgeCancelledRef = useRef(false);
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -150,6 +217,7 @@ export default function Teleprompter() {
   const chunksRef = useRef([]);
   const recordStartRef = useRef(0);
   const takeRef = useRef(null);
+  const takesRef = useRef([]);
   const scrollerRef = useRef(null);
   const textRef = useRef(null);
   const stageRef = useRef(null);
@@ -171,19 +239,97 @@ export default function Teleprompter() {
   const voiceMode = settings.mode === 'voice' && voiceSupported;
 
   settingsRef.current = settings;
+  takesRef.current = takes;
   playingRef.current = playing;
   cursorRef.current = cursor;
   parsedRef.current = parsed;
 
   useEffect(() => writeJson(SCRIPTS_KEY, scripts), [scripts]);
+  useEffect(() => writeJson(TOMBSTONES_KEY, tombstones), [tombstones]);
+
+  // ---------- Sync between devices (needs the teleprompter backend package) ----------
+  const scriptsRef = useRef(scripts);
+  const tombstonesRef = useRef(tombstones);
+  scriptsRef.current = scripts;
+  tombstonesRef.current = tombstones;
+  const syncBusyRef = useRef(false);
+  const syncAgainRef = useRef(false);
+
+  const syncNow = useCallback(async () => {
+    if (syncBusyRef.current) {
+      syncAgainRef.current = true;
+      return;
+    }
+    syncBusyRef.current = true;
+    setSyncState('syncing');
+    try {
+      const response = await syncTeleprompterScripts(outgoingScripts(scriptsRef.current, tombstonesRef.current));
+      const result = applyServerScripts(scriptsRef.current, tombstonesRef.current, response.scripts);
+      const nextScripts = result.scripts.length ? result.scripts : [newScript('')];
+      if (!sameScripts(nextScripts, scriptsRef.current)) setScripts(nextScripts);
+      setTombstones(result.tombstones);
+      setSyncState('synced');
+    } catch (error) {
+      if (error?.status === 403 || error?.status === 404) {
+        setBackend((current) => ({ ...current, available: false, reason: error.status === 403 ? 'forbidden' : 'not-installed' }));
+        setSyncState('local');
+      } else {
+        setSyncState('error');
+      }
+    } finally {
+      syncBusyRef.current = false;
+      if (syncAgainRef.current) {
+        syncAgainRef.current = false;
+        window.setTimeout(() => syncNow(), 0);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getTeleprompterBackend().then((result) => {
+      if (cancelled) return;
+      setBackend({ checked: true, ...result });
+      if (result.available) syncNow();
+    });
+    return () => { cancelled = true; };
+  }, [syncNow]);
+
+  useEffect(() => {
+    if (!backend.available) return undefined;
+    const timer = window.setTimeout(syncNow, SYNC_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [scripts, tombstones, backend.available, syncNow]);
+
+  useEffect(() => {
+    if (!backend.available) return undefined;
+    // Pick up edits made on another device when coming back to this tab.
+    const onVisible = () => { if (document.visibilityState === 'visible') syncNow(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [backend.available, syncNow]);
   useEffect(() => writeJson(ACTIVE_KEY, active?.id || null), [active?.id]);
   useEffect(() => writeJson(SETTINGS_KEY, settings), [settings]);
+
+  const refreshStorageInfo = useCallback(() => {
+    storageEstimate().then(setStorageInfo);
+  }, []);
+
+  useEffect(() => {
+    if (!active?.id) return undefined;
+    let cancelled = false;
+    listTakes(active.id)
+      .then((items) => { if (!cancelled) { setTakes(sortTakes(items)); setTakesBlocked(false); } })
+      .catch(() => { if (!cancelled) { setTakes([]); setTakesBlocked(true); } });
+    refreshStorageInfo();
+    return () => { cancelled = true; };
+  }, [active?.id, refreshStorageInfo]);
 
   const updateSettings = (patch) => setSettings((current) => ({ ...current, ...patch }));
 
   const updateActive = (patch) => {
     setScripts((current) => current.map((script) => (
-      script.id === active.id ? { ...script, ...patch, updatedAt: Date.now() } : script
+      script.id === active.id ? { ...script, ...patch, sample: false, updatedAt: Date.now() } : script
     )));
   };
 
@@ -195,7 +341,9 @@ export default function Teleprompter() {
 
   const removeScript = (id) => {
     const target = scripts.find((script) => script.id === id);
-    if (!target || !window.confirm(`Excluir o roteiro "${target.title}"?`)) return;
+    if (!target || !window.confirm(`Excluir o roteiro "${target.title}" e as gravações dele guardadas neste aparelho?`)) return;
+    deleteTakesForScript(id).catch(() => {}).finally(refreshStorageInfo);
+    setTombstones((current) => [...current.filter((item) => item.id !== id), toTombstone(target)]);
     setScripts((current) => {
       const next = current.filter((script) => script.id !== id);
       return next.length ? next : [newScript('')];
@@ -212,6 +360,74 @@ export default function Teleprompter() {
     setScripts((current) => [script, ...current]);
     setActiveId(script.id);
   };
+
+  // ---------- Script writing with ChatGPT ----------
+  const openAi = (mode) => {
+    setAiError('');
+    setAiForm((current) => ({ ...current, mode }));
+    setAiOpen(true);
+  };
+
+  const runAi = async () => {
+    if (aiBusy) return;
+    const improving = aiForm.mode === 'improve';
+    if (!improving && !aiForm.topic.trim()) {
+      setAiError('Escreva o tema do vídeo.');
+      return;
+    }
+    if (improving && !active?.text.trim()) {
+      setAiError('O roteiro atual está vazio. Use “Novo roteiro com ChatGPT”.');
+      return;
+    }
+    setAiBusy(true);
+    setAiError('');
+    try {
+      const result = await generateTeleprompterScript({
+        topic: improving ? '' : aiForm.topic,
+        format: aiForm.format,
+        tone: aiForm.tone,
+        duration_seconds: Number(aiForm.duration),
+        language: settings.lang === 'en-US' || settings.lang === 'es-ES' ? settings.lang : 'pt-BR',
+        notes: aiForm.notes,
+        base_text: improving ? active.text : '',
+        instruction: improving ? aiForm.instruction : '',
+      });
+      if (improving) {
+        setAiUndo({ scriptId: active.id, text: active.text });
+        updateActive({ text: result.text });
+      } else {
+        const script = { ...newScript(result.text), title: result.title || aiForm.topic.slice(0, 80) };
+        setScripts((current) => [script, ...current]);
+        setActiveId(script.id);
+        setAiUndo(null);
+      }
+      setAiOpen(false);
+    } catch (error) {
+      setAiError(error?.message || 'Não foi possível gerar o roteiro agora.');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const undoAi = () => {
+    if (!aiUndo) return;
+    setScripts((current) => current.map((script) => (
+      script.id === aiUndo.scriptId ? { ...script, text: aiUndo.text, updatedAt: Date.now() } : script
+    )));
+    setActiveId(aiUndo.scriptId);
+    setAiUndo(null);
+  };
+
+  const aiReady = backend.available && backend.aiConfigured;
+  const aiHint = !backend.checked
+    ? 'Verificando…'
+    : !backend.available
+      ? (backend.reason === 'forbidden'
+        ? 'O Teleprompter não está liberado no plano deste workspace.'
+        : 'Disponível depois da instalação do pacote do Teleprompter no servidor.')
+      : !backend.aiConfigured
+        ? 'Configure a chave do ChatGPT no Painel de APIs.'
+        : '';
 
   // ---------- Controls visibility ----------
   const pokeControls = useCallback(() => {
@@ -387,11 +603,55 @@ export default function Teleprompter() {
   };
 
   // ---------- Recording ----------
+  const cancelForgeUpload = useCallback(() => {
+    const upload = forgeUploadRef.current;
+    forgeUploadRef.current = null;
+    forgeCancelledRef.current = true;
+    if (upload) upload.abort(true).catch(() => {});
+    setForgeUpload({ status: 'idle', progress: 0, videoId: '', error: '' });
+  }, []);
+
+  // Closes the review window. A take kept on the device stays in the list.
   const discardTake = useCallback(() => {
+    cancelForgeUpload();
     if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
     takeRef.current = null;
     setTake(null);
-  }, []);
+  }, [cancelForgeUpload]);
+
+  const patchTakeMeta = (id, patch) => {
+    setTakes((current) => sortTakes(current.map((item) => (item.id === id ? { ...item, ...patch } : item))));
+    if (takeRef.current?.id === id) {
+      Object.assign(takeRef.current, patch);
+      setTake((current) => (current?.id === id ? { ...current, ...patch } : current));
+    }
+    updateTakeMeta(id, patch).catch(() => {});
+  };
+
+  const toggleStar = (item) => patchTakeMeta(item.id, { starred: !item.starred });
+
+  const openStoredTake = async (item) => {
+    try {
+      const record = await loadTake(item.id);
+      if (!record?.blob) throw new Error('missing');
+      if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
+      const next = { ...record, url: URL.createObjectURL(record.blob), stored: true };
+      takeRef.current = next;
+      setTake(next);
+      setForgeUpload({ status: 'idle', progress: 0, videoId: '', error: '' });
+    } catch {
+      window.alert('Não foi possível abrir esta gravação. Ela pode ter sido apagada pelo navegador.');
+      setTakes((current) => current.filter((entry) => entry.id !== item.id));
+    }
+  };
+
+  const removeStoredTake = async (item) => {
+    if (!window.confirm(`Apagar a tomada ${item.number} deste aparelho?`)) return;
+    try { await deleteTake(item.id); } catch { /* already gone */ }
+    setTakes((current) => current.filter((entry) => entry.id !== item.id));
+    if (takeRef.current?.id === item.id) discardTake();
+    refreshStorageInfo();
+  };
 
   const startRecording = () => {
     const stream = streamRef.current;
@@ -419,10 +679,40 @@ export default function Teleprompter() {
       }
       const duration = (performance.now() - recordStartRef.current) / 1000;
       const name = recordingFileName(active?.title, new Date(), fileExtension(type));
-      const next = { blob, url: URL.createObjectURL(blob), type, name, size: blob.size, duration, saved: false };
+      const next = {
+        id: newTakeId(),
+        scriptId: active?.id || '',
+        scriptTitle: active?.title || '',
+        number: nextTakeNumber(takesRef.current),
+        createdAt: Date.now(),
+        starred: false,
+        blob,
+        url: URL.createObjectURL(blob),
+        type,
+        name,
+        size: blob.size,
+        duration,
+        saved: false,
+        stored: false,
+      };
       if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
       takeRef.current = next;
       setTake(next);
+      setForgeUpload({ status: 'idle', progress: 0, videoId: '', error: '' });
+      // Keep every take on the device so nothing is lost if the page closes.
+      const { url: _url, stored: _stored, ...record } = next;
+      saveTake(record)
+        .then(() => {
+          if (takeRef.current?.id === next.id) {
+            takeRef.current.stored = true;
+            setTake((current) => (current?.id === next.id ? { ...current, stored: true } : current));
+          }
+          setTakes((current) => sortTakes([takeMetadata(record), ...current]));
+          setTakesBlocked(false);
+          requestPersistentStorage();
+          refreshStorageInfo();
+        })
+        .catch(() => setTakesBlocked(true));
     };
     recorderRef.current = recorder;
     recordStartRef.current = performance.now();
@@ -460,8 +750,13 @@ export default function Teleprompter() {
   }, [recording]);
 
   const markTakeSaved = () => {
-    if (takeRef.current) takeRef.current.saved = true;
-    setTake((current) => (current ? { ...current, saved: true } : current));
+    const current = takeRef.current;
+    if (!current) return;
+    if (current.stored) patchTakeMeta(current.id, { saved: true });
+    else {
+      current.saved = true;
+      setTake((value) => (value ? { ...value, saved: true } : value));
+    }
   };
 
   const downloadTake = () => {
@@ -488,11 +783,46 @@ export default function Teleprompter() {
     }
   };
 
+  const sendToForgeMax = async () => {
+    if (!take || forgeUpload.status === 'uploading') return;
+    const file = new File([take.blob], take.name, { type: take.type });
+    setForgeUpload({ status: 'uploading', progress: 0, videoId: '', error: '' });
+    forgeCancelledRef.current = false;
+    try {
+      const uploaded = await uploadForgeMaxVideo(file, {
+        onUploadReady: (upload) => { forgeUploadRef.current = upload; },
+        onProgress: (sent, total) => {
+          const progress = total ? Math.min(100, Math.round((sent / total) * 100)) : 0;
+          setForgeUpload((current) => (current.status === 'uploading' ? { ...current, progress } : current));
+        },
+      });
+      forgeUploadRef.current = null;
+      if (forgeCancelledRef.current) return;
+      markTakeSaved();
+      setForgeUpload({ status: 'done', progress: 100, videoId: uploaded?.id || '', error: '' });
+    } catch (error) {
+      forgeUploadRef.current = null;
+      if (forgeCancelledRef.current) return; // cancelled by the user
+      setForgeUpload({ status: 'error', progress: 0, videoId: '', error: error?.message || 'Falha ao enviar para o Forge Max.' });
+    }
+  };
+
+  const openInForgeMax = () => {
+    const videoId = forgeUpload.videoId;
+    closeStage();
+    discardTake();
+    navigate(videoId ? `/forge-max?video=${encodeURIComponent(videoId)}` : '/forge-max');
+  };
+
   const confirmDiscard = () => (
-    !takeRef.current || takeRef.current.saved || window.confirm('Este vídeo ainda não foi salvo. Descartar mesmo assim?')
+    !takeRef.current
+    || takeRef.current.saved
+    || takeRef.current.stored
+    || window.confirm('Este vídeo não foi guardado neste aparelho nem baixado. Descartar mesmo assim?')
   );
 
   const recordAgain = () => {
+    if (forgeUpload.status === 'uploading' && !window.confirm('O envio para o Forge Max ainda não terminou. Cancelar o envio?')) return;
     if (!confirmDiscard()) return;
     discardTake();
     positionRef.current = 0;
@@ -501,6 +831,7 @@ export default function Teleprompter() {
   };
 
   const closeTake = () => {
+    if (forgeUpload.status === 'uploading' && !window.confirm('O envio para o Forge Max ainda não terminou. Cancelar o envio?')) return;
     if (!confirmDiscard()) return;
     discardTake();
   };
@@ -560,11 +891,12 @@ export default function Teleprompter() {
     }
     streamRef.current?.getTracks().forEach((track) => track.stop());
     if (takeRef.current?.url) URL.revokeObjectURL(takeRef.current.url);
+    forgeUploadRef.current?.abort().catch(() => {});
   }, [stopListening]);
 
   // Warn before leaving the page with an unsaved recording.
   useEffect(() => {
-    if (!recording && !(take && !take.saved)) return undefined;
+    if (!recording && !(take && !take.saved && !take.stored)) return undefined;
     const onBeforeUnload = (event) => {
       event.preventDefault();
       event.returnValue = '';
@@ -735,6 +1067,18 @@ export default function Teleprompter() {
         </aside>
 
         <section className="tp-panel tp-editor">
+          <div className="tp-ai-bar">
+            <button type="button" className="tp-ai-button" onClick={() => openAi('new')} disabled={!aiReady} title={aiHint || 'Escrever um roteiro novo com o ChatGPT'}>
+              <Sparkles size={16} /> Novo roteiro com ChatGPT
+            </button>
+            <button type="button" className="tp-ai-button ghost" onClick={() => openAi('improve')} disabled={!aiReady || !wordCount} title={aiHint || 'Reescrever o roteiro aberto com o ChatGPT'}>
+              <Wand2 size={16} /> Melhorar este roteiro
+            </button>
+            {aiUndo && aiUndo.scriptId === active.id && (
+              <button type="button" className="tp-ai-button ghost" onClick={undoAi}><Undo2 size={16} /> Desfazer</button>
+            )}
+            {aiHint && backend.checked && <small className="tp-ai-hint">{aiHint}</small>}
+          </div>
           <input
             className="tp-title-input"
             value={active.title}
@@ -751,7 +1095,47 @@ export default function Teleprompter() {
           <div className="tp-editor-meta">
             <span>{wordCount} palavras</span>
             <span>≈ {formatDuration(estimatedSeconds)} de leitura</span>
-            <span>Salvo neste navegador</span>
+            <span className={`tp-sync ${syncState}`}>
+              {syncState === 'synced' && <><Cloud size={13} /> Sincronizado entre aparelhos</>}
+              {syncState === 'syncing' && <><Cloud size={13} /> Sincronizando…</>}
+              {syncState === 'error' && <><CloudOff size={13} /> Sem conexão: salvo neste aparelho, sincroniza depois</>}
+              {syncState === 'local' && <>Salvo neste navegador</>}
+            </span>
+          </div>
+
+          <div className="tp-takes">
+            <div className="tp-takes-head">
+              <strong><Film size={16} /> Gravações deste roteiro {takes.length > 0 && <small>({takes.length})</small>}</strong>
+              {storageInfo?.quota > 0 && (
+                <small>{formatBytes(storageInfo.usage)} usados de {formatBytes(storageInfo.quota)} neste aparelho</small>
+              )}
+            </div>
+            {takesBlocked && (
+              <p className="tp-hint warn">Este navegador não deixa guardar gravações (modo anônimo?). Baixe cada vídeo ao terminar.</p>
+            )}
+            {!takesBlocked && takes.length === 0 && (
+              <p className="tp-hint">Nenhuma gravação ainda. Ative “Gravar com a câmera” nos ajustes: cada tomada fica guardada aqui.</p>
+            )}
+            {takes.length > 0 && (
+              <ul>
+                {takes.map((item) => (
+                  <li key={item.id} className={item.starred ? 'starred' : ''}>
+                    <button type="button" className={`tp-star ${item.starred ? 'on' : ''}`} onClick={() => toggleStar(item)} aria-label={item.starred ? 'Desmarcar melhor tomada' : 'Marcar como melhor tomada'}>
+                      <Star size={16} fill={item.starred ? 'currentColor' : 'none'} />
+                    </button>
+                    <button type="button" className="tp-take-open" onClick={() => openStoredTake(item)}>
+                      <strong>Tomada {item.number}</strong>
+                      <small>
+                        {formatClock(item.duration)} · {formatBytes(item.size)} · {new Date(item.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        {item.saved ? ' · baixada/enviada' : ''}
+                      </small>
+                    </button>
+                    <button type="button" className="tp-take-icon" onClick={() => openStoredTake(item)} aria-label={`Assistir tomada ${item.number}`}><Play size={16} /></button>
+                    <button type="button" className="tp-take-icon danger" onClick={() => removeStoredTake(item)} aria-label={`Apagar tomada ${item.number}`}><Trash2 size={16} /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </section>
 
@@ -971,27 +1355,152 @@ export default function Teleprompter() {
         </div>
       )}
 
+      {aiOpen && (
+        <div className="tp-review" role="dialog" aria-modal="true" aria-label="Roteiro com ChatGPT">
+          <div className="tp-review-card tp-ai-card">
+            <div className="tp-review-head">
+              <strong><Sparkles size={18} /> {aiForm.mode === 'improve' ? 'Melhorar roteiro com ChatGPT' : 'Novo roteiro com ChatGPT'}</strong>
+              <button type="button" className="tp-review-close" onClick={() => !aiBusy && setAiOpen(false)} aria-label="Fechar"><X size={20} /></button>
+            </div>
+            {aiForm.mode === 'new' ? (
+              <label className="tp-field">
+                <span>Tema do vídeo</span>
+                <textarea
+                  rows={3}
+                  value={aiForm.topic}
+                  onChange={(event) => setAiForm({ ...aiForm, topic: event.target.value })}
+                  placeholder="Ex.: 5 animes que todo mundo deveria assistir em 2026"
+                  maxLength={1500}
+                  autoFocus
+                />
+              </label>
+            ) : (
+              <label className="tp-field">
+                <span>O que melhorar? (opcional)</span>
+                <input
+                  value={aiForm.instruction}
+                  onChange={(event) => setAiForm({ ...aiForm, instruction: event.target.value })}
+                  placeholder="Ex.: mais curto, gancho mais forte, linguagem mais simples"
+                  maxLength={500}
+                  autoFocus
+                />
+              </label>
+            )}
+            <div className="tp-ai-grid">
+              <label className="tp-field">
+                <span>Formato</span>
+                <select value={aiForm.format} onChange={(event) => setAiForm({ ...aiForm, format: event.target.value })}>
+                  {AI_FORMATS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="tp-field">
+                <span>Tom</span>
+                <select value={aiForm.tone} onChange={(event) => setAiForm({ ...aiForm, tone: event.target.value })}>
+                  {AI_TONES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="tp-field">
+                <span>Duração</span>
+                <select value={aiForm.duration} onChange={(event) => setAiForm({ ...aiForm, duration: Number(event.target.value) })}>
+                  {AI_DURATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            </div>
+            <label className="tp-field">
+              <span>Observações (opcional)</span>
+              <input
+                value={aiForm.notes}
+                onChange={(event) => setAiForm({ ...aiForm, notes: event.target.value })}
+                placeholder="Ex.: falar do meu canal HF, público jovem, terminar pedindo para comentar"
+                maxLength={1500}
+              />
+            </label>
+            {aiError && <p className="tp-hint warn">{aiError}</p>}
+            <div className="tp-review-actions">
+              <button type="button" className="primary" onClick={runAi} disabled={aiBusy}>
+                {aiBusy ? <Loader2 size={18} className="tp-spin" /> : <Sparkles size={18} />}
+                {aiBusy ? 'Escrevendo…' : aiForm.mode === 'improve' ? 'Reescrever roteiro' : 'Gerar roteiro'}
+              </button>
+            </div>
+            <p className="tp-hint">
+              {aiForm.mode === 'improve'
+                ? 'O texto atual será substituído; você pode desfazer depois.'
+                : 'O roteiro novo aparece na lista para você revisar antes de gravar.'} Usa os créditos da API do ChatGPT configurada no HUB.
+            </p>
+          </div>
+        </div>
+      )}
+
       {take && (
         <div className="tp-review" role="dialog" aria-modal="true" aria-label="Revisar gravação">
           <div className="tp-review-card">
             <div className="tp-review-head">
-              <strong>Gravação pronta</strong>
-              <button type="button" className="tp-review-close" onClick={closeTake} aria-label="Fechar"><X size={20} /></button>
+              <strong>{take.number ? `Tomada ${take.number}` : 'Gravação pronta'}</strong>
+              <div className="tp-review-head-actions">
+                {take.stored && (
+                  <button
+                    type="button"
+                    className={`tp-star ${take.starred ? 'on' : ''}`}
+                    onClick={() => toggleStar(take)}
+                    title={take.starred ? 'Desmarcar como melhor tomada' : 'Marcar como melhor tomada'}
+                    aria-label={take.starred ? 'Desmarcar como melhor tomada' : 'Marcar como melhor tomada'}
+                  >
+                    <Star size={18} fill={take.starred ? 'currentColor' : 'none'} />
+                  </button>
+                )}
+                <button type="button" className="tp-review-close" onClick={closeTake} aria-label="Fechar"><X size={20} /></button>
+              </div>
             </div>
             <video className="tp-review-video" src={take.url} controls playsInline />
             <div className="tp-review-meta">
               <span>{formatClock(take.duration)}</span>
               <span>{formatBytes(take.size)}</span>
               <span>{fileExtension(take.type).toUpperCase()}</span>
-              {take.saved && <span className="ok">Salvo</span>}
+              {take.stored && <span className="ok">Guardada neste aparelho</span>}
+              {take.saved && <span className="ok">Baixada/enviada</span>}
+              {!take.stored && takesBlocked && <span className="warn">Não foi possível guardar no aparelho: baixe para não perder</span>}
             </div>
+            {canSendToForgeMax && (
+              <div className={`tp-forge ${forgeUpload.status}`}>
+                {forgeUpload.status === 'idle' && (
+                  <button type="button" className="tp-forge-send" onClick={sendToForgeMax}>
+                    <Scissors size={18} /> Enviar para o Forge Max
+                  </button>
+                )}
+                {forgeUpload.status === 'uploading' && (
+                  <div className="tp-forge-progress">
+                    <div className="tp-forge-progress-row">
+                      <span><Loader2 size={16} className="tp-spin" /> Enviando para o Forge Max… {forgeUpload.progress}%</span>
+                      <button type="button" onClick={cancelForgeUpload}>Cancelar</button>
+                    </div>
+                    <div className="tp-forge-bar"><span style={{ width: `${forgeUpload.progress}%` }} /></div>
+                  </div>
+                )}
+                {forgeUpload.status === 'done' && (
+                  <div className="tp-forge-progress-row">
+                    <span className="ok">Vídeo enviado para o Forge Max.</span>
+                    <button type="button" className="tp-forge-send" onClick={openInForgeMax}>Abrir no Forge Max <ArrowRight size={16} /></button>
+                  </div>
+                )}
+                {forgeUpload.status === 'error' && (
+                  <div className="tp-forge-progress-row">
+                    <span className="err">{forgeUpload.error}</span>
+                    <button type="button" onClick={sendToForgeMax}>Tentar de novo</button>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="tp-review-actions">
               <button type="button" className="primary" onClick={downloadTake}><Download size={18} /> Baixar vídeo</button>
               {canShareTake && (
                 <button type="button" onClick={shareTake}><Share2 size={18} /> Salvar ou compartilhar</button>
               )}
-              <button type="button" onClick={recordAgain}><RotateCcw size={18} /> Gravar de novo</button>
-              <button type="button" className="danger" onClick={closeTake}><Trash2 size={18} /> Descartar</button>
+              {stageOpen && (
+                <button type="button" onClick={recordAgain}><RotateCcw size={18} /> Gravar outra tomada</button>
+              )}
+              <button type="button" className="danger" onClick={() => (take.stored ? removeStoredTake(take) : closeTake())}>
+                <Trash2 size={18} /> {take.stored ? 'Apagar tomada' : 'Descartar'}
+              </button>
             </div>
             {fileExtension(take.type) === 'webm' && (
               <p className="tp-hint">Este navegador grava em WebM. YouTube e o HUB aceitam; para Instagram ou TikTok, pode ser preciso converter para MP4.</p>

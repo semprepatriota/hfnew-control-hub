@@ -1,0 +1,5 @@
+{
+  "routes/teleprompter.py": "e333bf5a177dbd06a9ca92b08c86eb22fafca591328904955e683b3182db1d46",
+  "services/teleprompter_service.py": "ba998ab1734ad253f036ad848a477be383f4b1869f551c4f3d5daf6311261c7c",
+  "tests/test_teleprompter.py": "129e4337928298e3a4ff933f6f46e509e8fa7472ed1d5ea55de3783be89172ee"
+}

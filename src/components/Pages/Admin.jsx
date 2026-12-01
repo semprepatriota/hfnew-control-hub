@@ -29,6 +29,7 @@ const CATEGORY_LABELS = {
   forge_max: 'Forge Max',
   research_studio: 'Research Studio',
   bulk_download: 'Baixar em Massa',
+  teleprompter: 'Teleprompter',
   leads: 'Leads',
   schedule: 'Agenda',
   vault: 'Vault',

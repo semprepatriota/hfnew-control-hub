@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { importForgeMax } from '../../top10/api';
 import {
   CheckCircle2,
@@ -88,6 +88,9 @@ function statusLabel(video) {
 
 function ForgeMaxExtractor() {
   const navigate = useNavigate();
+  const location = useLocation();
+  // ?video=<id> opens that video first (used by the Teleprompter after an upload).
+  const requestedVideoId = new URLSearchParams(location.search).get('video') || '';
   const playerRef = useRef(null);
   const timelineTrackRef = useRef(null);
   const timelineViewportRef = useRef(null);
@@ -211,11 +214,11 @@ function ForgeMaxExtractor() {
         const nextVideos = videoPayload.videos || [];
         setHealth(healthPayload);
         setVideos(nextVideos);
-        setActiveVideo(nextVideos[0] || null);
+        setActiveVideo(nextVideos.find((item) => item.id === requestedVideoId) || nextVideos[0] || null);
       })
       .catch((caught) => !cancelled && setError(caught.message));
     return () => { cancelled = true; };
-  }, []);
+  }, [requestedVideoId]);
 
   const needsPolling = Boolean(
     activeVideo
