@@ -16,6 +16,7 @@ Ao extrair uma cena, vinham junto pedaços de outras cenas. As causas, encontrad
 - **As cenas nunca são juntadas.** O limite subiu para 8000, e acima disso a detecção avisa para diminuir a sensibilidade em vez de juntar.
 - **Cenas curtas a partir de 0,3 s** viram cenas próprias.
 - **Transições suaves** são medidas quadro a quadro e removidas das duas cenas: a anterior termina onde a mistura começa e a seguinte começa onde ela termina.
+- **Uma dissolução longa continua sendo uma transição só.** Dois cortes dentro da mesma mistura (imagem mudando sem salto) viram uma transição. Um corte repetido com menos de 0,3 s de diferença é descartado. Uma cena curta de verdade, que tem um salto seco no fim, continua separada.
 - **Cortes escuros** também são ajustados ao quadro exato. O critério agora é relativo, não depende do brilho.
 
 Resultado no vídeo de teste (10 cenas, com cena curta, cenas escuras e um dissolve): **10 cenas detectadas e 0 quadros de outra cena** em todos os cortes. Antes eram 9 cenas e 14 quadros de outra cena.

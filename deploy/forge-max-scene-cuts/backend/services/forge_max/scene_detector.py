@@ -74,6 +74,25 @@ def transition_span(history, candidate: int, fps: float):
     return scores[first][0], scores[last][0]
 
 
+def same_gradual_change(history, previous: int, current: int) -> bool:
+    """True when two accepted cuts belong to ONE gradual transition: between them
+    the picture keeps changing smoothly with no hard jump. A real short shot has a
+    hard jump at its second cut, so it is kept."""
+    import numpy as np
+
+    frames = {timecode.get_frames(): image for timecode, image in history}
+    if any(number not in frames for number in range(previous - 1, current + 1)):
+        return False
+    diffs = [float(np.abs(frames[number].astype(np.int16) - frames[number - 1].astype(np.int16)).mean())
+             for number in range(previous, current + 1)]
+    inside = diffs[1:]
+    if not inside:
+        return True
+    middle = float(np.median(inside))
+    # A hard cut stands far above the frames around it; a dissolve does not.
+    return max(inside) < max(middle * 2.5, 1.0)
+
+
 def _same_camera_view(before, after) -> bool:
     import cv2
     import numpy as np
@@ -138,6 +157,9 @@ def _motion_guarded_detector(fps: float, threshold: float):
             self.rejected = 0
             self.refinements = {}
             self.transitions = {}
+            # Cuts that turned out to be the second half of one dissolve.
+            self.dropped = set()
+            self.last_accepted = None
 
         @property
         def event_buffer_length(self):
@@ -166,6 +188,22 @@ def _motion_guarded_detector(fps: float, threshold: float):
                 changed_histogram = histogram.process_frame(*after)
                 if changed_content and (changed_structure or changed_histogram) and not _same_camera_view(before[1], after[1]):
                     window = [item for item in self.history if frame_num-self.stride-1 <= item[0].get_frames() <= frame_num+self.stride]
+                    previous = self.last_accepted
+                    # The two detector passes can report the same cut a few frames
+                    # apart: keep the first (it is refined to the exact frame below).
+                    if previous is not None and frame_num - previous < round(fps * .3):
+                        self.dropped.add(frame_num)
+                        cuts.append(candidate)
+                        continue
+                    if previous is not None and frame_num - previous < round(fps * .75) \
+                            and same_gradual_change(list(self.history), previous, frame_num):
+                        first, end = self.transitions.get(previous, (previous, previous))
+                        own = transition_span(list(self.history), frame_num, fps)
+                        self.transitions[previous] = (min(first, previous), max(end, own[1] if own else frame_num))
+                        self.dropped.add(frame_num)
+                        cuts.append(candidate)
+                        continue
+                    self.last_accepted = frame_num
                     span = transition_span(list(self.history), frame_num, fps)
                     if span:
                         self.transitions[frame_num] = span
@@ -227,7 +265,8 @@ def detect(source: str, threshold: float, duration: float) -> dict:
         raise RuntimeError("O detector nao conseguiu ler o video completo")
     scenes = manager.get_scene_list(start_in_scene=True)
     return {
-        "boundaries": [start.get_seconds() for start, _ in scenes[1:]],
+        "boundaries": [start.get_seconds() for start, _ in scenes[1:] if start.get_frames() not in detector.dropped],
+        "merged_gradual_cuts": len(detector.dropped),
         "decoded_frames": frames,
         "decoded_seconds": round(decoded_seconds, 3),
         "engine": DETECTION_PROFILE,

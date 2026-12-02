@@ -67,6 +67,14 @@ class TransitionSpanTests(unittest.TestCase):
     def test_constant_motion_is_not_a_transition(self):
         self.assertIsNone(scene_detector.transition_span(_history([index * 7 % 250 for index in range(30)]), 15, 30))
 
+    def test_two_cuts_inside_one_dissolve_are_one_transition(self):
+        ramp = [10] * 5 + [10 + 6 * step for step in range(1, 25)] + [154] * 5
+        self.assertTrue(scene_detector.same_gradual_change(_history(ramp), 10, 22))
+
+    def test_short_shot_between_two_hard_cuts_is_not_merged(self):
+        shot = [10] * 5 + [120] * 12 + [230] * 5
+        self.assertFalse(scene_detector.same_gradual_change(_history(shot), 5, 17))
+
     def test_dark_hard_cut_is_refined(self):
         self.assertEqual(scene_detector.refine_hard_cut_frame(_history([4, 4, 4, 16, 16, 16]), 5), 3)
 
@@ -128,6 +136,24 @@ class EndToEndTests(unittest.TestCase):
             best = int(np.argmin(distances))
             labels.append(best if distances[best] < 90 else 'mix')
         return labels
+
+    def test_long_dissolve_is_one_transition_not_repeated_cuts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'dissolve.mp4'
+            subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30',
+                            '-f', 'lavfi', '-i', 'life=s=640x360:r=30:mold=10:ratio=0.2', '-filter_complex',
+                            '[0:v]trim=end_frame=90,setpts=PTS-STARTPTS,fps=30,settb=1/30,format=yuv420p[a];'
+                            '[1:v]trim=end_frame=120,setpts=PTS-STARTPTS,fps=30,settb=1/30,format=yuv420p[b];'
+                            '[a][b]xfade=transition=fade:duration=1.4:offset=2[o]', '-map', '[o]', '-c:v', 'libx264',
+                            '-preset', 'veryfast', '-crf', '20', '-r', '30', '-pix_fmt', 'yuv420p', str(source)],
+                           check=True, timeout=120)
+            duration = float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                                                      '-of', 'csv=p=0', str(source)], timeout=60))
+            result = subprocess.run([sys.executable, str(Path(scene_detector.__file__)), str(source), '--threshold', '0.3',
+                                     '--duration', str(duration)], capture_output=True, text=True, timeout=600)
+            self.assertEqual(result.returncode, 0, result.stderr[-1500:])
+            detection = json.loads(next(line[13:] for line in result.stdout.splitlines() if line.startswith('SCENE_RESULT=')))
+            self.assertEqual(len(extractor.scenes_from_detection(detection, duration)), 2)
 
     def test_every_exported_scene_contains_only_its_own_frames(self):
         with tempfile.TemporaryDirectory() as directory:
