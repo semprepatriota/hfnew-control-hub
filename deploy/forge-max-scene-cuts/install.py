@@ -9,12 +9,14 @@ Replaces the scene detector and the extractor (no other module is touched):
 Only applies when the live files are a known version, the Forge is idle, and
 every Forge Max test passes on the VPS. Any failure restores the backup.
 """
+import difflib
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -99,10 +101,22 @@ def main():
             raise RuntimeError('Pacote invalido: ' + name)
     extractor = ROOT / 'services/forge_max/extractor_service.py'
     detector = ROOT / 'services/forge_max/scene_detector.py'
+    unknown = []
     if sha(extractor) not in KNOWN_EXTRACTOR | {manifest[FILES[0]]}:
-        raise RuntimeError('O extrator ativo e uma versao desconhecida. Nenhum arquivo foi substituido.')
+        unknown.append((extractor, stage / 'backend/reference/extractor_service.precision.py'))
     if sha(detector) not in KNOWN_DETECTOR | {manifest[FILES[1]]}:
-        raise RuntimeError('O detector ativo e uma versao desconhecida. Nenhum arquivo foi substituido.')
+        unknown.append((detector, stage / 'backend/reference/scene_detector.precision.py'))
+    if unknown:
+        # Show what changed on the server so the fix can be adapted; nothing is written.
+        for live, reference in unknown:
+            print(f'\n----- DIFERENCAS em {live.name} (servidor x versao conhecida) -----', flush=True)
+            if reference.is_file():
+                diff = list(difflib.unified_diff(reference.read_text(encoding='utf-8').splitlines(),
+                                                 live.read_text(encoding='utf-8-sig').splitlines(),
+                                                 'conhecida', 'servidor', lineterm='', n=2))
+                print('\n'.join(diff[:400]) + ('\n... (cortado)' if len(diff) > 400 else ''), flush=True)
+        raise RuntimeError('O Forge Max no servidor e uma versao diferente da esperada. Nenhum arquivo foi '
+                           'substituido. Envie o arquivo forge-max-resultado.txt da Area de Trabalho.')
     if shutil.disk_usage(ROOT).free < 256 * 1024 ** 2:
         raise RuntimeError('Espaco livre abaixo da reserva segura.')
     print('VERSAO_ATUAL=CONHECIDA', flush=True)
@@ -137,8 +151,12 @@ def main():
             compile(path.read_text(encoding='utf-8-sig'), str(path), 'exec')
         print('Rodando os testes do Forge Max na VPS (cerca de 1 minuto)...', flush=True)
         environment = {**os.environ, 'PYTHONPATH': str(ROOT)}
-        subprocess.run([str(ROOT / 'venv/bin/python'), '-m', 'unittest', *tests],
-                       cwd=ROOT, env=environment, check=True, timeout=900)
+        result = subprocess.run([str(ROOT / 'venv/bin/python'), '-m', 'unittest', *tests],
+                                cwd=ROOT, env=environment, capture_output=True, text=True, timeout=900)
+        print(result.stderr[-6000:], flush=True)
+        if result.returncode != 0:
+            failed = [line for line in result.stderr.splitlines() if line.startswith(('FAIL:', 'ERROR:'))]
+            raise RuntimeError('Teste do Forge Max falhou na VPS: ' + ('; '.join(failed[:8]) or result.stderr[-800:]))
         if any(sha(ROOT / name) != digest for name, digest in manifest.items()):
             raise RuntimeError('Os arquivos publicados mudaram durante a validacao.')
         if any(sha(ROOT / name) != digest for name, digest in protected.items()):
@@ -172,4 +190,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception as error:
+        print('\n' + '=' * 60 + '\nMOTIVO DA FALHA:\n' + str(error) + '\n' + '=' * 60, flush=True)
+        sys.exit(1)
