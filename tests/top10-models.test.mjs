@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { MODELS, buildTimeline, emptyScene } from '../src/modules/top10/timeline.mjs';
 
 test('three new counter sets are selectable without removing the two existing models',()=>{
-  assert.deepEqual(MODELS.map(model=>model.id),['pink3d','film','comic_pop','aqua_badge','space_blue']);
+  assert.deepEqual(MODELS.map(model=>model.id),['pink3d','film','comic_pop','aqua_badge','space_blue','space_vol2']);
   const project={assets:{scene:{duration:1}}};
   for (const model of MODELS) {
     const config={model:model.id,scenes:Array.from({length:10},()=>({...emptyScene(),asset_id:'scene',end:1}))};
@@ -21,4 +21,13 @@ test('real source mapping uses the corrected spatial 9 and 4 and does not duplic
   assert.match(data.models.space_blue['4'].source_file,/\(21\)\.mp4$/);
   assert.match(data.models.comic_pop['5'].source_file,/\(10\)\.mp4$/);
   assert.match(data.omitted_duplicate,/\(11\)\.mp4$/);
+});
+test('Espacial Vol 2 has all ten counters from 10 to 1 with 48 frames each',()=>{
+  const model=MODELS.find(item=>item.id==='space_vol2');
+  assert.equal(model.label,'Espacial Vol 2');
+  assert.deepEqual(Object.keys(model.frames_by_rank).map(Number).sort((a,b)=>b-a),[10,9,8,7,6,5,4,3,2,1]);
+  assert.ok(Object.values(model.frames_by_rank).every(frames=>frames===48));
+  const data=JSON.parse(readFileSync(new URL('../deploy/top10/backend/assets/top10/counters/space-vol2-provenance.json',import.meta.url),'utf8'));
+  assert.equal(Object.keys(data.ranks).length,10);
+  assert.equal(new Set(Object.values(data.ranks).map(entry=>entry.source_sha256)).size,10);
 });

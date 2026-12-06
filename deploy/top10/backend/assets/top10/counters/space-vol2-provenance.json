@@ -1,0 +1,68 @@
+{
+  "model": "space_vol2",
+  "label": "Espacial Vol 2",
+  "note": "Enviado pelo usuario no chat em 2026-12-06; numero conferido visualmente em cada video.",
+  "ranks": {
+    "10": {
+      "source_file": "10-Dourado_Simples_Mensagem_Motivacional_Vídeo_para_Reels_do_Instagram_5.mp4",
+      "source_sha256": "a16259e6d18ad81b2a3a99e8f9f85c9fad4c8a0081dca9258291f26a65ea316f",
+      "output_sha256": "b2e25f5b95bc93695c1211ca617c7989026d839d03117b6445faedd354000cae",
+      "frames": 48
+    },
+    "9": {
+      "source_file": "Dourado_Simples_Mensagem_Motivacional_Vídeo_para_Reels_do_Instagram_6.mp4",
+      "source_sha256": "f3308591c41c052b4d5966cbf2e09d893991a133319866ab6d31a81ca2b03776",
+      "output_sha256": "21845f07e1b2cfd77b6aa3c5ffe742172f6699eec9bf55e399e060405291f530",
+      "frames": 48
+    },
+    "8": {
+      "source_file": "Dourado_Simples_Mensagem_Motivacional_Vídeo_para_Reels_do_Instagram_7.mp4",
+      "source_sha256": "cdbb4016d6f4c96d68d811d7f9e5e3dc7ba7b8b09809d0c5577d315504b80bb4",
+      "output_sha256": "7d2c05c5ad14957b77989b98aa336a8483dc4a35336f59afc260a24b1b1d8262",
+      "frames": 48
+    },
+    "7": {
+      "source_file": "Dourado_Simples_Mensagem_Motivacional_Vídeo_para_Reels_do_Instagram_8.mp4",
+      "source_sha256": "37cf3954e8dcf14a24dacf6c30f882c5bd2f3e4ce4c7ef7e30389b4135ef5561",
+      "output_sha256": "bf3154394ef06acdb38e0b9f57dd9ab6d651faa54014df5a05d1452457e4d59c",
+      "frames": 48
+    },
+    "6": {
+      "source_file": "Dourado_Simples_Mensagem_Motivacional_Vídeo_para_Reels_do_Instagram_9.mp4",
+      "source_sha256": "50e752c650cd03e4f0135d28098511ac33be48f7381a8ca06b7ae860012516c8",
+      "output_sha256": "1f0050b7a16a1af1d96497a725d81f5741dc8928b703710969061883fcc566b4",
+      "frames": 48
+    },
+    "5": {
+      "source_file": "Dourado_Simples_Mensagem_Motivacional_Vídeo_para_Reels_do_Instagram_10.mp4",
+      "source_sha256": "862516019c6c59b3a6f7d667a696a00c54d08ff386311fe2612dc953873f1cda",
+      "output_sha256": "a7641ca014732bb2fa2a31b66ceff830d37bdc68fac30e3c67761d921e3c8784",
+      "frames": 48
+    },
+    "4": {
+      "source_file": "4-Dourado_Simples_Mensagem_Motivacional_Vídeo_para_Reels_do_Instagram_11.mp4",
+      "source_sha256": "a15670a9d8b5636a24be8aa30e5b9cc14dc7d2f1bee8b8e0de857dcf92b6c6dc",
+      "output_sha256": "3410ff08e9374d98a7ca8193aac05087321b96ec7ad4911fb36e21d7bd3ba0a3",
+      "frames": 48
+    },
+    "3": {
+      "source_file": "3-Dourado_Simples_Mensagem_Motivacional_Vídeo_para_Reels_do_Instagram_12.mp4",
+      "source_sha256": "360abc9297f933d14267218ae93f12d1adbd9c421a1ede9a60176606451f9c98",
+      "output_sha256": "f66ba74f24dc34ceb2f329b8a439cb31ea89c67eae7c1f18574d13a7719f6758",
+      "frames": 48
+    },
+    "2": {
+      "source_file": "2-Dourado_Simples_Mensagem_Motivacional_Vídeo_para_Reels_do_Instagram_13.mp4",
+      "source_sha256": "f6e1445e62a3cd0e05bf353783b664a93188910e416d7efc9b8f946c2aefbb84",
+      "output_sha256": "78c7f535a3d236d12098da5e306240c93b0beec8bb6cf9c0557682f7bc1b4aad",
+      "frames": 48
+    },
+    "1": {
+      "source_file": "1-Dourado_Simples_Mensagem_Motivacional_Vídeo_para_Reels_do_Instagram_14.mp4",
+      "source_sha256": "4162ea7c01e3bc06569cf6e30fd4d121ec5101b833ff4fd775e5d585d259a1f5",
+      "output_sha256": "d315567142d9f8d159dd94fe1b542d95f9d0cbca2e0513badca329fc4abafaba",
+      "frames": 48
+    }
+  },
+  "duplicate_received": "Instagram_10.mp4 foi enviado duas vezes (mesmo arquivo, numero 5)."
+}
