@@ -1,0 +1,80 @@
+{
+  "model": "aqua_badge",
+  "label": "Azul e Dourado",
+  "version": 2,
+  "note": "Troca enviada pelo usuario em 2026-12-08: mesmo visual, som de fundo diferente em cada numero. Numero conferido visualmente.",
+  "previous_output_sha256": {
+    "01.mp4": "f5f429554f1139eb4d18d87c5aff9cb2604cf9394e02d490c7773caeb31a9325",
+    "02.mp4": "8e38be82302fdf00195e344d9ed66fa55fb9db0379fc2df094140c7ccf9ffea9",
+    "03.mp4": "39dd8e7816305226d4ae37e933370689c123a61ccea7f69b675b56c2e6332490",
+    "04.mp4": "2a2e43185c29b7ffdc7c025c404b3e3b38e2a6eb2447ddcced7b7fa074f84353",
+    "05.mp4": "94e060983bf9ba663dc32c4c71a3646b0ad8fc9283d2b7970f57c92931f26b88",
+    "06.mp4": "2cf2a9e26acac7cda0057b4532f52fdd60cf9c0f0e3ca6b7fa472318de2b5a28",
+    "07.mp4": "70a44e75fcc1fd84c79bd19e73fc92efd4cf35c3084c55e7ab240596c1cd2ce6",
+    "08.mp4": "f569635f16fced59b5668a691c798023d1df657b3810dd3e85e3128b5a1e49fd",
+    "09.mp4": "a6c6eb304f32675a733523379326edd2568618a531a02e088b9db2150c27ff49",
+    "10.mp4": "4ac6e7c89f3cff3dca501f79fa7f9cc4fd18984c8e6f3746d74a79bec0da91b7"
+  },
+  "ranks": {
+    "10": {
+      "source_file": "download_1.mp4 (identico a ..._Instagram_5.mp4)",
+      "source_sha256": "02b1fdbe553698566e79a9ffa5ce5162de6af2bd0b44c630a6b8d6cbed32c75e",
+      "output_sha256": "d7ef261616d66352e2875d87f368fbb273e18ec2158acb3e3d12c5108dae003a",
+      "frames": 68
+    },
+    "9": {
+      "source_file": "..._Instagram_6.mp4",
+      "source_sha256": "c03b4f312b1073fcd287e320bbcc6ac9979c79bd76bf2b88ec19138ff08d30fa",
+      "output_sha256": "c5b2b2acfcbac856e3f1d7b94c01485dd9f439cf98a2bcaf10dc2bd61d753b20",
+      "frames": 68
+    },
+    "8": {
+      "source_file": "..._Instagram_7.mp4",
+      "source_sha256": "1307d1f0884e2a63ed1add74af92b2f76d34e216ea6663d6bc82633ab4386304",
+      "output_sha256": "0e72b0742cf8ec2d535f966a012cfb8c557e21b8df34f533dad2d8fd3a4d1eb6",
+      "frames": 68
+    },
+    "7": {
+      "source_file": "..._Instagram_8.mp4",
+      "source_sha256": "b582dc4f0a5c804b113ed52f40ccd0fc16753384e7d7b93383cf3278e898d074",
+      "output_sha256": "38647eefc89b47028db9876a7b075c9ece937ce60bc19d969616a8f0f00d95d6",
+      "frames": 68
+    },
+    "6": {
+      "source_file": "..._Instagram_9.mp4",
+      "source_sha256": "b2d1c75ba451539960219930df45e18cd85dc10c923cd343f562e2b27cc9d66c",
+      "output_sha256": "fe889798a5c27cda8b41d535a84d5d88fa55a0f66bdb8cf253514921ffc062ba",
+      "frames": 68
+    },
+    "5": {
+      "source_file": "..._Instagram_10.mp4",
+      "source_sha256": "101de8ad9ec1e7003e7488a4ce94240662f8176254e75e2de4dc153b48b1fdba",
+      "output_sha256": "84bb99e4718693816b10dbda0ca872b6b837874b36c041a3a81dfcdfe815614c",
+      "frames": 68
+    },
+    "4": {
+      "source_file": "..._Instagram_11.mp4",
+      "source_sha256": "526c0944d0bfdfc27f4c048165f90a95a3357bcab1f5efca7a7d7efb59dec374",
+      "output_sha256": "ab4fd1be83d3c8eae725bc3a62ff86f75ac8352a3d19e7704cd7a207e8134a2f",
+      "frames": 68
+    },
+    "3": {
+      "source_file": "..._Instagram_12.mp4",
+      "source_sha256": "e0833e4deafc4dd9aad263abf911c78c61db7abff033eeb89d23e76822b167e1",
+      "output_sha256": "7eac64bbab6260ac221114033c6199b84eb2609dcadcb1f117cc3c47dd43d077",
+      "frames": 68
+    },
+    "2": {
+      "source_file": "..._Instagram_13.mp4",
+      "source_sha256": "ff123616e5493361043a297c1493342376c6decefaa387e0855e84658661c9e6",
+      "output_sha256": "8cdff3ffc2966cacf1ee2d9740f1a41e2dd80eab29fa1632d680b7dfb34ad573",
+      "frames": 68
+    },
+    "1": {
+      "source_file": "..._Instagram_14.mp4",
+      "source_sha256": "bff43b20c4f9cfd993f7a2d47ee43fc71fec09bf9f1f5bf6d2cf30f6e2c03c24",
+      "output_sha256": "39be8daaa8bf0251e91784b5d12a9e5a21c897491872ad2419f01ed68a5d7fff",
+      "frames": 68
+    }
+  }
+}
