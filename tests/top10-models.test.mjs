@@ -31,3 +31,12 @@ test('Espacial Vol 2 has all ten counters from 10 to 1 with 48 frames each',()=>
   assert.equal(Object.keys(data.ranks).length,10);
   assert.equal(new Set(Object.values(data.ranks).map(entry=>entry.source_sha256)).size,10);
 });
+test('Azul e Dourado uses the new set: same model, ten counters of 68 frames, all files replaced',()=>{
+  const model=MODELS.find(item=>item.id==='aqua_badge');
+  assert.equal(model.label,'Azul e Dourado');
+  assert.deepEqual(Object.keys(model.frames_by_rank).map(Number).sort((a,b)=>b-a),[10,9,8,7,6,5,4,3,2,1]);
+  assert.ok(Object.values(model.frames_by_rank).every(frames=>frames===68));
+  const data=JSON.parse(readFileSync(new URL('../deploy/top10/backend/assets/top10/counters/aqua-badge-v2-provenance.json',import.meta.url),'utf8'));
+  assert.equal(new Set(Object.values(data.ranks).map(entry=>entry.source_sha256)).size,10);
+  for (const [file,old] of Object.entries(data.previous_output_sha256)) assert.notEqual(data.ranks[String(Number(file.slice(0,2)))].output_sha256,old);
+});
