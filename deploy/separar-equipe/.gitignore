@@ -1,0 +1,4 @@
+dist/
+deploy-*.log
+manifest.json
+__pycache__/
