@@ -1,5 +1,6 @@
 {
   "services/forge_max/extractor_service.py": "8a7460725af4624b2248cbd987ca5a51e1fb801879812b73b2e403becc41221a",
   "services/top10_service.py": "0a08db5051fc46ea27a3f5b16c54a3c72bde67212e670d885714a60341f58b6c",
-  "services/top10_forge_max_bridge.py": "4e16e3b5b031468d2924a42b862119fed6ddb11d368324f159c7e23a7180f756"
+  "services/top10_forge_max_bridge.py": "4e16e3b5b031468d2924a42b862119fed6ddb11d368324f159c7e23a7180f756",
+  "tests/test_forge_max_scene_cuts.py": "5189b8571259e534ea32619e515dd22149bcdb341bbef832c99fd5b8e069c8b0"
 }

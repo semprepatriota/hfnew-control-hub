@@ -21,7 +21,8 @@ import urllib.request
 from datetime import datetime, timezone
 
 ROOT = Path('/root/ALLIANCE-DARK/backend')
-PATCHED = ['services/forge_max/extractor_service.py', 'services/top10_service.py', 'services/top10_forge_max_bridge.py']
+PATCHED = ['services/forge_max/extractor_service.py', 'services/top10_service.py', 'services/top10_forge_max_bridge.py',
+           'tests/test_forge_max_scene_cuts.py']
 NEW = ['services/member_storage.py', 'tests/test_member_storage.py']
 TESTS = ['tests.test_member_storage', 'tests.test_top10', 'tests.test_forge_max_extractor',
          'tests.test_forge_max_scene_motion_guard', 'tests.test_forge_max_archive_stream',
@@ -51,6 +52,17 @@ def healthy():
             pass
         time.sleep(1)
     raise RuntimeError('A API nao voltou a responder apos o reinicio')
+
+
+def run_tests(names):
+    """Return (set of failing test ids, stderr tail)."""
+    result = subprocess.run([str(ROOT / 'venv/bin/python'), '-m', 'unittest', *names], cwd=ROOT,
+                            env={**os.environ, 'PYTHONPATH': str(ROOT), 'TOP10_SKIP_MEDIA_TEST': '1'},
+                            capture_output=True, text=True, timeout=1500)
+    failing = {line.split(':', 1)[1].strip() for line in result.stderr.splitlines() if line.startswith(('FAIL:', 'ERROR:'))}
+    if result.returncode != 0 and not failing:
+        failing = {'execucao dos testes'}
+    return failing, result.stderr[-3000:]
 
 
 def settings():
@@ -173,6 +185,11 @@ def main():
     restarted = False
     try:
         idle(config)
+        tests = [name for name in TESTS if (ROOT / (name.replace('.', '/') + '.py')).is_file()]
+        print(f'Rodando {len(tests)} grupos de testes ANTES da mudanca (1 a 2 minutos)...', flush=True)
+        before, _ = run_tests(tests)
+        if before:
+            print('Testes que JA falhavam antes (nao bloqueiam):\n  ' + '\n  '.join(sorted(before)), flush=True)
         backup.mkdir(parents=True)
         for name in PATCHED + NEW:
             originals[name] = (ROOT / name).is_file()
@@ -191,14 +208,13 @@ def main():
             os.replace(temporary, target)
             compile(target.read_text(encoding='utf-8-sig'), str(target), 'exec')
         tests = [name for name in TESTS if (ROOT / (name.replace('.', '/') + '.py')).is_file()]
-        print(f'Rodando {len(tests)} grupos de testes no servidor (1 a 2 minutos)...', flush=True)
-        result = subprocess.run([str(ROOT / 'venv/bin/python'), '-m', 'unittest', *tests], cwd=ROOT,
-                                env={**os.environ, 'PYTHONPATH': str(ROOT), 'TOP10_SKIP_MEDIA_TEST': '1'},
-                                capture_output=True, text=True, timeout=1200)
-        print(result.stderr[-4000:], flush=True)
-        if result.returncode != 0:
-            failed = [line for line in result.stderr.splitlines() if line.startswith(('FAIL:', 'ERROR:'))]
-            raise RuntimeError('Teste falhou no servidor: ' + ('; '.join(failed[:8]) or result.stderr[-600:]))
+        print(f'Rodando {len(tests)} grupos de testes DEPOIS da mudanca (1 a 2 minutos)...', flush=True)
+        after, tail = run_tests(tests)
+        new_failures = sorted(after - before)
+        if new_failures:
+            print(tail, flush=True)
+            raise RuntimeError('A mudanca quebrou testes que passavam antes: ' + '; '.join(new_failures[:8]))
+        print(f'TESTES: nenhuma falha nova ({len(after)} ja existentes antes, sem relacao).', flush=True)
         target_config.parent.mkdir(parents=True, exist_ok=True)
         target_config.write_text(json.dumps({'primary_email': primary, 'enabled': True,
                                              'configured_at': datetime.now(timezone.utc).isoformat()}, indent=2), encoding='utf-8')

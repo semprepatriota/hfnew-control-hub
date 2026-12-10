@@ -6,7 +6,7 @@ try {
     $Host.UI.RawUI.WindowTitle = 'HUB - separar Forge Max e TOP 10 por pessoa da equipe'
     Write-Host '1/3 Montar o pacote.'
     Set-Location $PSScriptRoot
-    $files = @('services/forge_max/extractor_service.py', 'services/top10_service.py', 'services/top10_forge_max_bridge.py', 'services/member_storage.py', 'tests/test_member_storage.py')
+    $files = @('services/forge_max/extractor_service.py', 'services/top10_service.py', 'services/top10_forge_max_bridge.py', 'tests/test_forge_max_scene_cuts.py', 'services/member_storage.py', 'tests/test_member_storage.py')
     $hashes = [ordered]@{}
     foreach ($file in $files) {
         $path = Join-Path $PSScriptRoot ('backend/' + $file)
