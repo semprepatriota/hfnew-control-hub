@@ -35,6 +35,17 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def content_sha(path):
+    """Hash of the text as the diagnostic saw it: no BOM, Unix line endings."""
+    text = Path(path).read_bytes().decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def describe(path):
+    raw = Path(path).read_bytes()
+    return f"{len(raw)} bytes, BOM={'sim' if raw.startswith(b'\xef\xbb\xbf') else 'nao'}, CRLF={raw.count(b'\r\n')}"
+
+
 def http(path, follow=True):
     opener = urllib.request.build_opener() if follow else urllib.request.build_opener(_NoRedirect)
     try:
@@ -101,8 +112,10 @@ def main():
         if sha(stage / 'backend' / name) != digest:
             raise RuntimeError('Pacote invalido: ' + name)
     for name in PATCHED:
-        if sha(ROOT / name) not in {manifest['baseline'][name], manifest['files'][name]}:
-            raise RuntimeError(f'O arquivo {name} do servidor mudou desde o diagnostico. Nada foi alterado.')
+        live = ROOT / name
+        if content_sha(live) not in {manifest['baseline'][name], manifest['files'][name]}:
+            raise RuntimeError(f'O conteudo de {name} no servidor e diferente do diagnostico ({describe(live)}). Nada foi alterado.')
+        print(f'{name}: conteudo igual ao diagnostico ({describe(live)})', flush=True)
     for name in NEW:
         if (ROOT / name).exists() and sha(ROOT / name) != manifest['files'][name]:
             raise RuntimeError(f'Ja existe um arquivo diferente em {name}. Nada foi alterado.')
