@@ -18,7 +18,13 @@ function PublicDashboard() {
         },
         {
           title: 'Integração com YouTube',
-          body: 'As integrações com Google e YouTube usam OAuth 2.0 e YouTube Data API v3 para ações autorizadas pelo usuário, como leitura de canais, upload, gerenciamento e publicação.'
+          body: 'O login usa apenas nome, e-mail e foto da Conta Google. Ao conectar um canal, o HUB usa OAuth 2.0 e a YouTube Data API v3 (Serviços de API do YouTube) somente para ler os dados do próprio canal e dos seus vídeos e para enviar os vídeos que o usuário mandou publicar. O uso segue os Termos de Serviço do YouTube e a Política de Privacidade do Google.',
+          links: [
+            { label: 'Política de Privacidade do HF New Control Hub', href: '/politica-de-privacidade' },
+            { label: 'Termos de Uso do HF New Control Hub', href: '/termos-de-uso' },
+            { label: 'Termos de Serviço do YouTube', href: 'https://www.youtube.com/t/terms' },
+            { label: 'Política de Privacidade do Google', href: 'https://policies.google.com/privacy' },
+          ],
         },
         {
           title: 'Controle e revogação',

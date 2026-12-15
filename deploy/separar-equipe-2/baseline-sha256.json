@@ -1,0 +1,5 @@
+{
+  "services/ranking_service.py": "28b894e21c4bdb982ab50da3b69a527e1878ddf12fb58d8a102d41ee90992d16",
+  "routes/forge_5050.py": "87dab8053e4a495ac10ce024c1a525cc2dcc67619bad73ada609c8a0a0ec4842",
+  "services/teleprompter_service.py": "ba998ab1734ad253f036ad848a477be383f4b1869f551c4f3d5daf6311261c7c"
+}

@@ -5,6 +5,7 @@ import AppErrorBoundary from './components/AppErrorBoundary';
 import Sidebar from './components/Layout/Sidebar';
 import Dashboard from './components/Pages/Dashboard';
 import DashboardLogin from './components/Pages/DashboardLogin';
+import { PasswordGate } from './components/Auth/PasswordPanel';
 import { apiUrl } from './config/api';
 import { normalizeRoutePath } from './utils/routePath';
 import { canUseTeleprompter } from './modules/teleprompter/access.mjs';
@@ -452,6 +453,7 @@ function AppShell() {
 
   return (
     <div className="alliance-dark-app">
+      {!isPublicRoute && <PasswordGate enabled={Boolean(authStatus.allowed && authStatus.email)} />}
       {!isPublicRoute && (
         <Sidebar
           isOpen={sidebarOpen}

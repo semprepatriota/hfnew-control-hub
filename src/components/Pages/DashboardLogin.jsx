@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, KeyRound, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
 import { apiUrl } from '../../config/api';
+import { passwordLogin } from '../Auth/passwordApi';
 import './DashboardLogin.css';
 
 const PENDING_AUTH_FLOW_KEY = 'alliance_dark_pending_auth_flow';
@@ -15,6 +16,33 @@ function DashboardLogin({ message = '' }) {
   const showLocalLogin = isLocalDev && String(import.meta.env.VITE_SHOW_LOCAL_LOGIN ?? 'false').toLowerCase() === 'true';
   const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || 'contato@hfnew.com.br';
   const [localLoginError, setLocalLoginError] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+
+  const handlePasswordLogin = async (event) => {
+    event.preventDefault();
+    setPasswordError('');
+    setPasswordBusy(true);
+    try {
+      const data = await passwordLogin(email.trim(), password);
+      window.localStorage.setItem(AUTH_TOKEN_KEY, data.auth_token);
+      window.localStorage.setItem(RECENT_AUTH_KEY, String(Date.now()));
+      window.localStorage.removeItem(PENDING_AUTH_FLOW_KEY);
+      window.localStorage.removeItem(OAUTH_ERROR_KEY);
+      window.location.href = '/painel';
+    } catch (error) {
+      if (error?.status === 404) {
+        setPasswordError('O login por senha ainda não foi ativado no servidor. Use o Google por enquanto.');
+      } else if (error?.status === 401 || error?.status === 429) {
+        setPasswordError(error.message);
+      } else {
+        setPasswordError('Não foi possível falar com o servidor. Tente de novo em instantes.');
+      }
+      setPasswordBusy(false);
+    }
+  };
 
   const handleGoogleLogin = (event) => {
     window.localStorage.removeItem(AUTH_TOKEN_KEY);
@@ -55,7 +83,7 @@ function DashboardLogin({ message = '' }) {
     }
 
     if (!message || normalizedMessage.includes('autenticacao ausente') || normalizedMessage.includes('sessao encerrada')) {
-      return 'Status: aguardando autenticação Google.';
+      return 'Status: aguardando login.';
     }
 
     if (normalizedMessage.includes('nao autorizado') || normalizedMessage.includes('não autorizado') || normalizedMessage.includes('negad')) {
@@ -77,39 +105,58 @@ function DashboardLogin({ message = '' }) {
             <ShieldCheck size={28} />
           </div>
           <strong>HF New Control Hub</strong>
-          <span>Dashboard interno para publicação autorizada no YouTube</span>
+          <span>Painel interno da equipe HF New</span>
         </div>
 
         <section className="dashboard-login-card" aria-label="Login do dashboard">
           <div className="dashboard-login-copy">
             <h1>Acessar</h1>
-            <p>Entre com uma conta Google autorizada para acessar o painel interno.</p>
+            <p>Entre com o seu e-mail autorizado e a sua senha do HUB.</p>
           </div>
 
-          <div className="dashboard-login-field">
-            <span>Conta autorizada</span>
-            <strong>Somente e-mails previamente autorizados podem acessar este sistema.</strong>
-          </div>
-
-          <div className="dashboard-login-field">
-            <span>Autenticação</span>
-            <strong>Login seguro via Google OAuth 2.0.</strong>
-          </div>
+          <form className="dashboard-login-form" onSubmit={handlePasswordLogin}>
+            <label className="dashboard-login-field">
+              <span>E-mail</span>
+              <input
+                type="email"
+                autoComplete="username"
+                inputMode="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </label>
+            <label className="dashboard-login-field">
+              <span>Senha</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            </label>
+            {passwordError && <p className="dashboard-login-error" role="alert">{passwordError}</p>}
+            <button type="submit" className="dashboard-login-button" disabled={passwordBusy}>
+              {passwordBusy ? <Loader2 size={17} className="dashboard-login-spin" /> : <KeyRound size={17} />}
+              Entrar
+            </button>
+          </form>
 
           <div className="dashboard-login-status">
             <ShieldCheck size={24} />
             <div>
               <strong>{statusText}</strong>
-              <span>Google OAuth 2.0</span>
+              <span>Sem senha ainda? Peça ao administrador uma senha provisória.</span>
             </div>
           </div>
 
           <a
-            className="dashboard-login-button"
+            className="dashboard-login-local"
             href={apiUrl('/api/auth/google/login')}
             onClick={handleGoogleLogin}
           >
-            <ArrowRight size={17} />
+            <ArrowRight size={15} />
             Entrar com Google
           </a>
 

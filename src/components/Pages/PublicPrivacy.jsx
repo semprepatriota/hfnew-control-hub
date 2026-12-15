@@ -9,6 +9,36 @@ function PublicPrivacy() {
       lead="Esta política descreve como o HF New Control Hub e a extensão HF Bulk Explorer tratam dados pessoais, dados de integração e conteúdos públicos solicitados por usuários autorizados."
       sections={[
         {
+          title: 'Uso dos Serviços de API do YouTube',
+          body: 'O HF New Control Hub usa os Serviços de API do YouTube (YouTube API Services) para que usuários autorizados conectem seus próprios canais, leiam os dados básicos do canal e dos vídeos e enviem (publiquem) vídeos. Ao conectar um canal, o usuário concorda com os Termos de Serviço do YouTube. Os dados obtidos do Google também são regidos pela Política de Privacidade do Google.',
+          links: [
+            { label: 'Termos de Serviço do YouTube', href: 'https://www.youtube.com/t/terms' },
+            { label: 'Política de Privacidade do Google', href: 'https://policies.google.com/privacy' },
+          ],
+        },
+        {
+          title: 'Dados do Google acessados e para que servem',
+          body: 'Login no HUB: somente nome, e-mail e foto da Conta Google (escopos openid, email e profile), usados para identificar o usuário autorizado. Conectar canal do YouTube: youtube.readonly, para ler o nome e o identificador do canal e a lista e os dados dos vídeos do próprio canal; e youtube.upload, para enviar os vídeos que o próprio usuário preparou e mandou publicar. O HUB não apaga vídeos, não edita comentários e não acessa dados de outros canais.',
+        },
+        {
+          title: 'Uso Limitado dos dados do Google',
+          body: 'O uso e a transferência, para qualquer outro aplicativo, de informações recebidas das APIs do Google obedecem à Política de Dados do Usuário dos Serviços de API do Google, incluindo os requisitos de Uso Limitado. Os dados do Google não são vendidos, não são usados para publicidade e não são usados para treinar modelos de inteligência artificial.',
+          links: [
+            { label: 'Política de Dados do Usuário dos Serviços de API do Google', href: 'https://developers.google.com/terms/api-services-user-data-policy' },
+          ],
+        },
+        {
+          title: 'Armazenamento, compartilhamento e exclusão dos dados do Google',
+          body: 'Os tokens de acesso do YouTube são guardados criptografados no servidor do HUB e usados apenas para as ações pedidas pelo usuário. Dados do YouTube (nome do canal, lista e dados de vídeos) são guardados só enquanto o canal estiver conectado e são atualizados ou removidos em até 30 dias. Esses dados não são compartilhados com terceiros, exceto com o próprio Google/YouTube para executar a ação pedida. O usuário pode revogar o acesso a qualquer momento nas configurações de segurança da Conta Google ou desconectar o canal no painel; após a revogação ou a pedido pelo e-mail de suporte, os tokens e os dados do YouTube daquele canal são apagados em até 7 dias.',
+          links: [
+            { label: 'Revogar acesso na Conta Google (configurações de segurança)', href: 'https://security.google.com/settings/security/permissions' },
+          ],
+        },
+        {
+          title: 'Armazenamento no seu navegador',
+          body: 'O HUB guarda no navegador do usuário (armazenamento local) o token da sessão de login, preferências e, no Teleprompter, roteiros e gravações. Não são usados cookies de publicidade ou de rastreamento de terceiros.',
+        },
+        {
           title: 'Dados coletados ou acessados',
           body: 'O sistema pode tratar dados básicos da conta Google autorizada, como nome, e-mail e identificadores de perfil, além de informações de canais conectados, vídeos, metadados, status de publicação, filas, registros operacionais e tokens necessários para executar ações autorizadas.'
         },
@@ -50,7 +80,19 @@ function PublicPrivacy() {
         },
         {
           title: 'Revogação de acesso',
-          body: 'O usuário pode revogar permissões diretamente na página de permissões da Conta Google em https://myaccount.google.com/permissions, desconectar canais pelo painel quando disponível ou solicitar apoio pelo e-mail de suporte.'
+          body: 'O usuário pode revogar permissões diretamente na página de permissões da Conta Google, desconectar canais pelo painel quando disponível ou solicitar apoio pelo e-mail de suporte.',
+          links: [
+            { label: 'Permissões da Conta Google', href: 'https://myaccount.google.com/permissions' },
+          ],
+        },
+        {
+          title: 'Summary in English (for Google review)',
+          body: 'HF New Control Hub is a private dashboard for authorized team members. Sign-in uses only openid, email and profile. Connecting a YouTube channel uses youtube.readonly (read the connected channel and its videos) and youtube.upload (upload videos the user prepared and asked to publish). The app uses YouTube API Services; users agree to the YouTube Terms of Service, and Google data is also governed by the Google Privacy Policy. Use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Google data is not sold, not used for advertising and not used to train AI models. YouTube tokens are stored encrypted; YouTube data is kept only while the channel is connected and refreshed or deleted within 30 days. Users can revoke access at any time in Google security settings; tokens and YouTube data of that channel are deleted within 7 days after revocation or upon request to support.',
+          links: [
+            { label: 'YouTube Terms of Service', href: 'https://www.youtube.com/t/terms' },
+            { label: 'Google Privacy Policy', href: 'https://policies.google.com/privacy' },
+            { label: 'Google security settings (revoke access)', href: 'https://security.google.com/settings/security/permissions' },
+          ],
         }
       ]}
       footerTitle="Suporte"
