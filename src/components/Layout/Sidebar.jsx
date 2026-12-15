@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -20,12 +20,16 @@ import {
   Heart,
   ChevronRight,
   Menu,
+  KeyRound,
   LogOut,
   X
 } from 'lucide-react';
+import { MyPasswordModal } from '../Auth/PasswordPanel';
 import './Sidebar.css';
 
 function Sidebar({ isOpen, setIsOpen, onLogout, currentUser, moduleAccess, teleprompterAllowed = true }) {
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const canManagePassword = Boolean(currentUser?.email);
   const location = useLocation();
   const handleNavigate = () => {
     if (typeof window !== 'undefined' && window.innerWidth <= 767) {
@@ -271,6 +275,17 @@ function Sidebar({ isOpen, setIsOpen, onLogout, currentUser, moduleAccess, telep
             <span className="status-indicator"></span>
             {isOpen && <span className="status-label">{footerStatus}</span>}
           </div>
+          {canManagePassword && (
+            <button
+              type="button"
+              className="sidebar-logout"
+              onClick={() => setPasswordOpen(true)}
+              title={!isOpen ? 'Minha senha' : ''}
+            >
+              <KeyRound size={16} />
+              {isOpen && <span>Minha senha</span>}
+            </button>
+          )}
           <button
             type="button"
             className="sidebar-logout"
@@ -282,6 +297,7 @@ function Sidebar({ isOpen, setIsOpen, onLogout, currentUser, moduleAccess, telep
           </button>
         </div>
       </aside>
+      {passwordOpen && <MyPasswordModal onClose={() => setPasswordOpen(false)} />}
     </>
   );
 }

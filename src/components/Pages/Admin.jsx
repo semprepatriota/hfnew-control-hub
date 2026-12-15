@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { apiFetch, apiUrl } from '../../config/api';
+import { TeamPasswords } from '../Auth/PasswordPanel';
 import './Admin.css';
 
 
@@ -266,6 +267,8 @@ function Admin() {
 
       {error && <div className="admin-alert danger"><AlertTriangle size={18} /><span>{error}</span></div>}
       {message && <div className="admin-alert success"><CheckCircle2 size={18} /><span>{message}</span></div>}
+
+      <TeamPasswords />
 
       <section className="admin-stat-grid" aria-label="Resumo operacional">
         {stats.map((item) => {
