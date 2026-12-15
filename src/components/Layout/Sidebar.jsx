@@ -25,6 +25,7 @@ import {
   X
 } from 'lucide-react';
 import { MyPasswordModal } from '../Auth/PasswordPanel';
+import { isModuleHidden } from '../../config/features.js';
 import './Sidebar.css';
 
 function Sidebar({ isOpen, setIsOpen, onLogout, currentUser, moduleAccess, teleprompterAllowed = true }) {
@@ -182,7 +183,8 @@ function Sidebar({ isOpen, setIsOpen, onLogout, currentUser, moduleAccess, telep
 
   const isActive = (path) => location.pathname === path;
   const visibleMenuItems = menuItems.filter((item) => (
-    (!item.ownerOnly || currentUser?.role === 'owner')
+    !isModuleHidden(item.module)
+    && (!item.ownerOnly || currentUser?.role === 'owner')
     && (typeof item.allowed === 'boolean'
       ? item.allowed
       : (item.alwaysVisible || !moduleAccess || moduleAccess[item.module] === true))

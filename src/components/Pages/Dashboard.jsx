@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiUrl } from '../../config/api';
+import { YOUTUBE_ENABLED } from '../../config/features.js';
 import './Pages.css';
 import './Dashboard.css';
 
@@ -23,8 +24,8 @@ function Dashboard({ moduleAccess }) {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const apiPanels = [
-    { label: 'YouTube Data API', detail: 'Upload, agendamento, status do vídeo e leitura operacional do canal conectado.', icon: Video, tone: 'red' },
-    { label: 'Google OAuth', detail: 'Autenticação segura dos usuários e autorização dos canais usados no painel.', icon: KeyRound, tone: 'blue' },
+    ...(YOUTUBE_ENABLED ? [{ label: 'YouTube Data API', detail: 'Upload, agendamento, status do vídeo e leitura operacional do canal conectado.', icon: Video, tone: 'red' },
+    { label: 'Google OAuth', detail: 'Autenticação segura dos usuários e autorização dos canais usados no painel.', icon: KeyRound, tone: 'blue' }] : []),
     { label: 'WhatsApp Business', detail: 'Webhook, números conectados, automações supervisionadas e atendimento.', icon: MessageCircle, tone: 'green' },
     { label: 'OpenAI / ChatGPT', detail: 'Geração de títulos, descrições, hooks, headlines e apoio editorial.', icon: Brain, tone: 'gold' },
     { label: 'LM Studio', detail: 'Inferência local para roteiro, análise textual e apoio privado sem depender da nuvem.', icon: Bot, tone: 'green' },

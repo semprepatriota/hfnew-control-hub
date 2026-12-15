@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { apiUrl } from '../../config/api';
 import SourceBadge from '../Branding/SourceBadge';
+import { YOUTUBE_ENABLED, isModuleHidden } from '../../config/features.js';
 import './Conexoes.css';
 
 const AUTH_TOKEN_KEY = 'alliance_dark_auth_token';
@@ -103,7 +104,9 @@ function Conexoes({ currentUser }) {
     }
     try {
       const [youtubeResult, integrationsResult] = await Promise.allSettled([
-        fetch(apiUrl(`/api/conexoes/youtube/status${forceRefresh ? '?refresh=1' : ''}`), { headers: getAuthHeaders(), cache: 'no-store' }),
+        YOUTUBE_ENABLED
+          ? fetch(apiUrl(`/api/conexoes/youtube/status${forceRefresh ? '?refresh=1' : ''}`), { headers: getAuthHeaders(), cache: 'no-store' })
+          : Promise.resolve(null),
         fetch(apiUrl('/api/integrations/settings'), { headers: getAuthHeaders(), cache: 'no-store' }),
       ]);
 
@@ -130,7 +133,9 @@ function Conexoes({ currentUser }) {
       const refreshFailures = [];
       let youtubeData = null;
 
-      if (youtubeResult.status === 'fulfilled') {
+      if (!YOUTUBE_ENABLED) {
+        setYoutubeStatus(null);
+      } else if (youtubeResult.status === 'fulfilled') {
         if (youtubeResult.value.ok) {
           youtubeData = await readResponseData(youtubeResult.value);
           setYoutubeStatus(youtubeData);
@@ -451,7 +456,8 @@ function Conexoes({ currentUser }) {
                   if (!assignment) {
                     return <span className="guest-panel__access-loading">Carregando plano de acesso...</span>;
                   }
-                  const enabledCount = accessCatalog.modules.filter((module) => (
+                  const shownModules = accessCatalog.modules.filter((module) => !isModuleHidden(module.key));
+                  const enabledCount = shownModules.filter((module) => (
                     assignment.access?.modules?.[module.key] === true
                   )).length;
                   const updating = accessUpdatingId === assignment.workspace_id;
@@ -471,11 +477,11 @@ function Conexoes({ currentUser }) {
                       </label>
                       <details className="guest-panel__modules">
                         <summary>
-                          Módulos {enabledCount}/{accessCatalog.modules.length}
+                          Módulos {enabledCount}/{shownModules.length}
                           {updating && <Loader size={13} className="spinner" />}
                         </summary>
                         <div>
-                          {accessCatalog.modules.map((module) => (
+                          {shownModules.map((module) => (
                             <label key={module.key}>
                               <input
                                 type="checkbox"
@@ -504,6 +510,7 @@ function Conexoes({ currentUser }) {
         </div>
       )}
 
+      {YOUTUBE_ENABLED && (
       <div className="conexoes-grid">
         <div className="conexao-card youtube youtube-wide">
           <div className="card-header">
@@ -576,6 +583,7 @@ function Conexoes({ currentUser }) {
         </div>
 
       </div>
+      )}
 
       {settingsOpen && (
         <div className="settings-overlay" onClick={closeSettings}>
