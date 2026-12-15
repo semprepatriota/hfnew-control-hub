@@ -9,6 +9,7 @@ import { PasswordGate } from './components/Auth/PasswordPanel';
 import { apiUrl } from './config/api';
 import { normalizeRoutePath } from './utils/routePath';
 import { canUseTeleprompter } from './modules/teleprompter/access.mjs';
+import { isModuleHidden } from './config/features.js';
 import { clearRetiredLeadsAndAgentsData } from './utils/retiredDataCleanup';
 import './App.css';
 
@@ -495,7 +496,7 @@ function AppShell() {
           <Route path="/assinatura" element={<Billing currentUser={authStatus} />} />
           <Route path="/administracao" element={<OwnerGate currentUser={authStatus}><Admin /></OwnerGate>} />
           <Route path="/conexoes" element={<ModuleGate allowed={canUseModule('connections')} label="Conexões"><Conexoes currentUser={authStatus} /></ModuleGate>} />
-          <Route path="/intel" element={<ModuleGate allowed={canUseModule('intelligence')} label="YouTube Radar"><Intel /></ModuleGate>} />
+          <Route path="/intel" element={isModuleHidden('intelligence') ? <Navigate to="/painel" replace /> : <ModuleGate allowed={canUseModule('intelligence')} label="YouTube Radar"><Intel /></ModuleGate>} />
           <Route path="/baixar-em-massa" element={<ModuleGate allowed={canUseModule('bulk_download')} label="Baixar em Massa"><BulkDownload /></ModuleGate>} />
           <Route path="/teleprompter" element={<ModuleGate allowed={teleprompterAllowed} label="Teleprompter"><Teleprompter canSendToForgeMax={canUseModule('forge_max')} /></ModuleGate>} />
           <Route path="/top-10" element={<ModuleGate allowed={canUseModule('top10')} label="TOP 10"><Top10 /></ModuleGate>} />
@@ -506,7 +507,7 @@ function AppShell() {
           <Route path="/forge-max" element={<ModuleGate allowed={canUseModule('forge_max')} label="Forge Max 3.0"><ForgeMaxExtractor /></ModuleGate>} />
           <Route path="/research-studio" element={<ModuleGate allowed={canUseModule('research_studio')} label="HF Research Studio"><ResearchStudio /></ModuleGate>} />
           <Route path="/agenda" element={<ModuleGate allowed={canUseModule('schedule')} label="Agenda"><Schedule /></ModuleGate>} />
-          <Route path="/monitoramento-cota" element={<ModuleGate allowed={canUseModule('quota_monitor')} label="Monitoramento de Cota"><QuotaMonitor /></ModuleGate>} />
+          <Route path="/monitoramento-cota" element={isModuleHidden('quota_monitor') ? <Navigate to="/painel" replace /> : <ModuleGate allowed={canUseModule('quota_monitor')} label="Monitoramento de Cota"><QuotaMonitor /></ModuleGate>} />
           <Route path="/leads" element={<ModuleGate allowed={canUseModule('leads')} label="Leads"><Leads /></ModuleGate>} />
           <Route path="/instagram" element={<Navigate to="/painel" replace />} />
           <Route path="/facebook" element={<Navigate to="/painel" replace />} />

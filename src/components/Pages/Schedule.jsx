@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiUrl } from '../../config/api';
+import { YOUTUBE_ENABLED } from '../../config/features.js';
 import SourceBadge from '../Branding/SourceBadge';
 import './Pages.css';
 import './Schedule.css';
@@ -70,7 +71,9 @@ function Schedule() {
       ] = await Promise.allSettled([
         fetch(apiUrl('/api/schedule/')),
         fetch(apiUrl('/api/schedule/published-history')),
-        fetch(apiUrl(`/api/conexoes/youtube/status${forceRefresh ? '?refresh=1' : ''}`)),
+        YOUTUBE_ENABLED
+          ? fetch(apiUrl(`/api/conexoes/youtube/status${forceRefresh ? '?refresh=1' : ''}`))
+          : Promise.reject(new Error('YouTube desligado')),
         fetch(apiUrl('/api/instagram/status')),
         fetch(apiUrl('/api/facebook/status')),
       ]);
