@@ -25,16 +25,21 @@ EXPLICIT = [
 ]
 SECRET = re.compile(r'(?i)((?:secret|password|passwd|token|api[_-]?key|private[_-]?key|client[_-]?secret|dsn)\w*\s*[:=]\s*)'
                     r'([\'"])([^\'"\n]{6,})\2')
+EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
+URL_CREDENTIALS = re.compile(r'(://)[^/\s:@]+:[^/\s@]+@')
+NEVER_INCLUDE = {'config.py', 'settings.py', '.env', 'secrets.py', 'local_settings.py'}
 LONG_TOKEN = re.compile(r'\b(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]{20,})\b')
 
 
 def redact(text):
     text = SECRET.sub(lambda m: m.group(1) + m.group(2) + 'REDACTED' + m.group(2), text)
+    text = URL_CREDENTIALS.sub(r'\1REDACTED@', text)
+    text = EMAIL.sub('email@oculto', text)
     return LONG_TOKEN.sub('REDACTED', text)
 
 
 def wanted():
-    files = {name for name in EXPLICIT if (ROOT / name).is_file()}
+    files = {name for name in EXPLICIT if (ROOT / name).is_file() and Path(name).name not in NEVER_INCLUDE}
     for folder in ['services/forge_max', 'tests']:
         for path in (ROOT / folder).glob('*.py'):
             if folder == 'services/forge_max' or 'forge_max' in path.name or 'top10' in path.name or 'workspace' in path.name:
@@ -44,7 +49,7 @@ def wanted():
                              '--include=*.py', '.'], cwd=ROOT, capture_output=True, text=True)
     for line in result.stdout.splitlines():
         name = line[2:] if line.startswith('./') else line
-        if name.startswith(('venv/', 'storage/', '.git/')) or '/site-packages/' in name:
+        if name.startswith(('venv/', 'storage/', '.git/')) or '/site-packages/' in name or Path(name).name in NEVER_INCLUDE:
             continue
         files.add(name)
     return sorted(files)
