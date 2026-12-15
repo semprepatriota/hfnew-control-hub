@@ -1,18 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, LogIn, ShieldOff } from 'lucide-react';
+import { ArrowLeft, ShieldOff } from 'lucide-react';
 import PublicPageShell from './PublicPageShell';
 import { apiUrl } from '../../config/api';
 
 const PENDING_AUTH_FLOW_KEY = 'alliance_dark_pending_auth_flow';
-
-function handleGoogleLogin(event) {
-  window.localStorage.setItem(PENDING_AUTH_FLOW_KEY, 'dashboard');
-  if (event?.currentTarget?.getAttribute('href')) {
-    return;
-  }
-  window.location.href = apiUrl('/api/auth/google/login');
-}
 
 function AccessDenied() {
   const isLocalDev = typeof window !== 'undefined' && ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
@@ -36,15 +28,15 @@ function AccessDenied() {
     <PublicPageShell
       badge="Acesso negado"
       title="Acesso negado"
-      lead="O usuario Google conectado nao esta autorizado para usar este dashboard. Apenas emails listados em AUTHORIZED_USERS podem concluir a autenticacao."
+      lead="Este e-mail não está autorizado a usar o HUB, ou a sessão expirou."
       sections={[
         {
           title: 'O que aconteceu',
-          body: 'A autenticacao foi recebida, mas o email nao esta na lista permitida ou a sessao expirou.'
+          body: 'O e-mail usado não está na lista de acesso do HUB, ou a sessão expirou.'
         },
         {
           title: 'Como resolver',
-          body: 'Use um email autorizado para concluir o login ou peca ao responsavel para incluir seu email em AUTHORIZED_USERS.'
+          body: 'Entre de novo com o seu e-mail e senha. Se não tiver senha, peça ao administrador do HUB uma senha provisória.'
         },
         {
           title: 'Páginas públicas',
@@ -52,15 +44,6 @@ function AccessDenied() {
         }
       ]}
       actions={[
-        <a
-          key="login"
-          className="public-page-shell__button"
-          href={apiUrl('/api/auth/google/login')}
-          onClick={handleGoogleLogin}
-        >
-          <LogIn size={16} />
-          Entrar com Google
-        </a>,
         showLocalLogin ? (
           <button
             key="local"
@@ -81,7 +64,7 @@ function AccessDenied() {
         </Link>
       ]}
       footerTitle="Referencia"
-      footerBody="Se o acesso deveria funcionar, revise a variavel AUTHORIZED_USERS e o login usado no Google."
+      footerBody="Se o acesso deveria funcionar, fale com o administrador do HUB."
     />
   );
 }

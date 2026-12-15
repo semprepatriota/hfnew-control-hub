@@ -9,7 +9,6 @@ const PENDING_AUTH_FLOW_KEY = 'alliance_dark_pending_auth_flow';
 const AUTH_TOKEN_KEY = 'alliance_dark_auth_token';
 const RECENT_AUTH_KEY = 'alliance_dark_recent_auth_at';
 const OAUTH_ERROR_KEY = 'alliance_dark_oauth_error';
-const OAUTH_CALLBACK_URL_KEY = 'alliance_dark_oauth_callback_url';
 
 function DashboardLogin({ message = '' }) {
   const isLocalDev = typeof window !== 'undefined' && ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
@@ -34,7 +33,7 @@ function DashboardLogin({ message = '' }) {
       window.location.href = '/painel';
     } catch (error) {
       if (error?.status === 404) {
-        setPasswordError('O login por senha ainda não foi ativado no servidor. Use o Google por enquanto.');
+        setPasswordError('O login por senha não está respondendo no servidor. Avise o administrador.');
       } else if (error?.status === 401 || error?.status === 429) {
         setPasswordError(error.message);
       } else {
@@ -42,18 +41,6 @@ function DashboardLogin({ message = '' }) {
       }
       setPasswordBusy(false);
     }
-  };
-
-  const handleGoogleLogin = (event) => {
-    window.localStorage.removeItem(AUTH_TOKEN_KEY);
-    window.localStorage.removeItem(RECENT_AUTH_KEY);
-    window.localStorage.removeItem(OAUTH_ERROR_KEY);
-    window.sessionStorage.removeItem(OAUTH_CALLBACK_URL_KEY);
-    window.localStorage.setItem(PENDING_AUTH_FLOW_KEY, 'dashboard');
-    if (event?.currentTarget?.getAttribute('href')) {
-      return;
-    }
-    window.location.href = apiUrl('/api/auth/google/login');
   };
 
   const handleLocalLogin = async () => {
@@ -150,15 +137,6 @@ function DashboardLogin({ message = '' }) {
               <span>Sem senha ainda? Peça ao administrador uma senha provisória.</span>
             </div>
           </div>
-
-          <a
-            className="dashboard-login-local"
-            href={apiUrl('/api/auth/google/login')}
-            onClick={handleGoogleLogin}
-          >
-            <ArrowRight size={15} />
-            Entrar com Google
-          </a>
 
           {showLocalLogin && (
             <button type="button" className="dashboard-login-local" onClick={handleLocalLogin}>
