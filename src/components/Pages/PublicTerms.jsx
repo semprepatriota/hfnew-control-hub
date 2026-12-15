@@ -22,7 +22,12 @@ function PublicTerms() {
         },
         {
           title: 'Plataformas de terceiros',
-          body: 'O sistema depende de APIs, serviços e políticas de terceiros, incluindo Google e YouTube. O uso de funcionalidades relacionadas ao YouTube também está sujeito aos Termos de Serviço do YouTube e demais políticas aplicáveis.'
+          body: 'O sistema usa os Serviços de API do YouTube. Ao conectar um canal ou usar funcionalidades relacionadas ao YouTube, o usuário concorda em ficar vinculado aos Termos de Serviço do YouTube. Os dados obtidos do Google também são regidos pela Política de Privacidade do Google e pela política de privacidade do HUB.',
+          links: [
+            { label: 'Termos de Serviço do YouTube', href: 'https://www.youtube.com/t/terms' },
+            { label: 'Política de Privacidade do Google', href: 'https://policies.google.com/privacy' },
+            { label: 'Política de Privacidade do HF New Control Hub', href: '/politica-de-privacidade' },
+          ],
         },
         {
           title: 'Disponibilidade e limitações',

@@ -36,6 +36,15 @@ function PublicPageShell({
             <section key={section.title} className="public-page-shell__card">
               <h2>{section.title}</h2>
               <p>{section.body}</p>
+              {section.links?.length ? (
+                <ul className="public-page-shell__list">
+                  {section.links.map((link) => (
+                    <li key={link.href}>
+                      <a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {section.items?.length ? (
                 <ul className="public-page-shell__list">
                   {section.items.map((item) => (
