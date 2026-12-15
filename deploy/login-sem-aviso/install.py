@@ -43,7 +43,9 @@ def content_sha(path):
 
 def describe(path):
     raw = Path(path).read_bytes()
-    return f"{len(raw)} bytes, BOM={'sim' if raw.startswith(b'\xef\xbb\xbf') else 'nao'}, CRLF={raw.count(b'\r\n')}"
+    bom = 'sim' if raw.startswith(b'\xef\xbb\xbf') else 'nao'
+    crlf = raw.count(b'\r\n')
+    return f"{len(raw)} bytes, BOM={bom}, CRLF={crlf}"
 
 
 def http(path, follow=True):
