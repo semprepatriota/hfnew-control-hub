@@ -1,0 +1,38 @@
+{
+  "model": "fer_5_erros",
+  "label": "5 Erros (FER)",
+  "note": "Enviado pelo usuario no chat em 2026-12-16 para substituir o HQ Laranja; so 5 numeros (5 a 1), usado nos formatos TOP 5 e TOP 3. Numero conferido visualmente.",
+  "conversion": "video copiado sem recompressao; audio convertido para AAC 48 kHz estereo 160k",
+  "ranks": {
+    "5": {
+      "source_file": "WhatsApp_Video_2026-12-16_at_14.04.34_1.mp4",
+      "source_sha256": "2a4232b0604f942190912c4b0099142cce72cf3bf62438bcacb5d2e088713876",
+      "output_sha256": "f886989ebe929021defc0a524f4d82af0ef5e0b914548113d69cbc33e9d05e2c",
+      "frames": 42
+    },
+    "4": {
+      "source_file": "WhatsApp_Video_2026-12-16_at_14.04.34_2.mp4",
+      "source_sha256": "36ae456218d4248b630f4ce60ba304cf4968a0347edaf0c5374d18f9cd0ac753",
+      "output_sha256": "68cefb1bdc4f98c12f9f603462d713bf5298020cdb9c550251b3f89c6de6373e",
+      "frames": 42
+    },
+    "3": {
+      "source_file": "WhatsApp_Video_2026-12-16_at_14.04.33.mp4",
+      "source_sha256": "64e9614d73250d86eba426624d3165f97ef17407be9fd97f24244f7a4ecabd96",
+      "output_sha256": "ee6a7b5f358a9f330722e766a84a55689a2882be0d9cf7576df2892ab2574990",
+      "frames": 42
+    },
+    "2": {
+      "source_file": "WhatsApp_Video_2026-12-16_at_14.04.33_1.mp4",
+      "source_sha256": "f46d90fb3b828af6eb8926974d21a30338e317e078032641593f48c0345cc73f",
+      "output_sha256": "43dd1a5b95f8daf125c1a188fa08df6fb9ae83ef40a6008e57d90764985159d6",
+      "frames": 42
+    },
+    "1": {
+      "source_file": "WhatsApp_Video_2026-12-16_at_14.04.32.mp4",
+      "source_sha256": "d9ab4ae418da0416b309006b4e66eae6e945713bcc17ce1712c497867b74d577",
+      "output_sha256": "7c68c711ca2387eaaa111db910a98bb4e5ec93407d2c59f2fd20c7484913c93f",
+      "frames": 42
+    }
+  }
+}
