@@ -31,10 +31,14 @@ import {
   activeSlots,
   animeMatches,
   buildTimeline,
+  counterPreviewRank,
+  fitFormatToModel,
   FPS,
   INSERT_DURATIONS,
-  MODELS,
+  modelFitsFormat,
+  modelMaxRank,
   normalizeInserts,
+  pickerModels,
   swapScenes,
   timeLabel,
 } from "./timeline.mjs";
@@ -222,7 +226,7 @@ export default function Top10() {
     setEditVersion((value) => value + 1);
   };
   const update = (key, value) => {
-    change((next) => ({ ...next, config: { ...next.config, [key]: value } }));
+    change((next) => ({ ...next, config: fitFormatToModel({ ...next.config, [key]: value }) }));
     if (key === "model" || key === "counters_enabled" || key === 'format') {
       const active = activeSlots(draftRef.current.config);
       const targetSlot = active.includes(selected) ? selected : active[0];
@@ -696,7 +700,10 @@ export default function Top10() {
             <aside className="t10-inspector">
               <Panel title="Formato do vídeo">
                 <div className="t10-format" role="group" aria-label="Sequencia de cenas">
-                  <button type="button" aria-pressed={config.format === 'classic'} disabled={busy}
+                  <button type="button" aria-pressed={config.format === 'classic'}
+                    disabled={busy || (config.counters_enabled !== false && !modelFitsFormat(config.model, 'classic'))}
+                    title={config.counters_enabled !== false && !modelFitsFormat(config.model, 'classic')
+                      ? 'Este contador só tem os números 5 a 1. Use TOP 5 ou TOP 3.' : undefined}
                     onClick={() => update('format', 'classic')}>10 a 1</button>
                   <button type="button" aria-pressed={config.format === 'anime_5'} disabled={busy}
                     onClick={() => update('format', 'anime_5')}>TOP 5 · 5 a 1 com anime</button>
@@ -710,7 +717,7 @@ export default function Top10() {
                     onClick={() => update('counters_enabled', false)}>Sem contadores</button>
                 </div>
                 {config.counters_enabled !== false && <div className="t10-models">
-                  {MODELS.map((model) => (
+                  {pickerModels(config.model).map((model) => (
                     <button
                       key={model.id}
                       className={config.model === model.id ? "selected" : ""}
@@ -719,7 +726,7 @@ export default function Top10() {
                       aria-pressed={config.model === model.id}
                     >
                       <video
-                        src={api.counterUrl(model.id, config.format === 'top3' ? 3 : 10)}
+                        src={api.counterUrl(model.id, counterPreviewRank(model.id, config.format))}
                         muted
                         loop
                         playsInline
@@ -740,6 +747,9 @@ export default function Top10() {
                     </button>
                   ))}
                 </div>}
+                {config.counters_enabled !== false && modelMaxRank(config.model) < 10 && (
+                  <p className="t10-model-note">Este contador tem só os números {modelMaxRank(config.model)} a 1: funciona no TOP 5 e no TOP 3.</p>
+                )}
               </Panel>
               <Panel title={`Ajustar cena ${10 - selected}`}>
                 <div className="t10-scene-tabs">

@@ -5,6 +5,15 @@ export const INTRO_HEADLINE_DROP_PX = 416;
 export const activeSlots = (config) => config?.format === 'top3' ? [7, 8, 9]
   : config?.format === 'anime_5' ? [5, 6, 7, 8, 9] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 export const MODELS = Object.entries(catalog.models).map(([id, model]) => ({ id, ...model }));
+// Maior número de cada formato e maior contador que cada modelo tem (5 Erros só vai de 5 a 1).
+const FORMAT_TOP_RANK = { classic: 10, anime_5: 5, top3: 3 };
+export const modelMaxRank = (modelId) => MODELS.find(({ id }) => id === modelId)?.max_rank || 10;
+export const modelFitsFormat = (modelId, format = 'classic') => modelMaxRank(modelId) >= (FORMAT_TOP_RANK[format] || 10);
+// Modelos escondidos (ex.: HQ Laranja) só aparecem para o projeto antigo que já usa.
+export const pickerModels = (selectedId) => MODELS.filter((model) => !model.hidden || model.id === selectedId);
+export const counterPreviewRank = (modelId, format) => Math.min(FORMAT_TOP_RANK[format] || 10, modelMaxRank(modelId));
+export const fitFormatToModel = (config) => (config.counters_enabled !== false && !modelFitsFormat(config.model, config.format)
+  ? { ...config, format: 'anime_5' } : config);
 export const emptyScene = () => ({ asset_id: '', start: 0, end: 0, x: 0.5, y: 0.5, zoom: 1, volume: 1, headline: emptyHeadline() });
 export const INSERT_DURATIONS = [1.5, 2, 3];
 export const emptyInsert = () => ({ asset_id: '', start: 0, duration: 2, volume: 0 });

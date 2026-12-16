@@ -47,7 +47,8 @@
         "3": 34,
         "2": 34,
         "1": 34
-      }
+      },
+      "hidden": true
     },
     "aqua_badge": {
       "label": "Azul e Dourado",
@@ -96,7 +97,19 @@
         "2": 48,
         "1": 48
       }
+    },
+    "fer_5_erros": {
+      "label": "5 Erros (FER)",
+      "frames": 42,
+      "max_rank": 5,
+      "frames_by_rank": {
+        "5": 42,
+        "4": 42,
+        "3": 42,
+        "2": 42,
+        "1": 42
+      }
     }
   },
-  "revision": "f7a0d348d452bd65"
+  "revision": "69b815a476071bef"
 }
